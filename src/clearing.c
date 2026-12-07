@@ -418,6 +418,11 @@ void CollectMapLights(const Clearing *map, bool altarOpen, float time, SceneLigh
         AddSceneLight(scene,altar,182,altarOpen?.36f:.22f,tint);
         AddMapShadow(map,scene,.462f,.182f,19,68);
         AddMapShadow(map,scene,.567f,.177f,19,68);
+        AddMapShadow(map,scene,.200f,.254f,38,90);
+        AddMapShadow(map,scene,.149f,.336f,20,78);
+        AddMapShadow(map,scene,.923f,.437f,25,95);
+        AddMapShadow(map,scene,.243f,.399f,17,34);
+        AddMapShadow(map,scene,.688f,.542f,19,37);
     }
 }
 

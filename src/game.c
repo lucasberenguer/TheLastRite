@@ -90,6 +90,30 @@ static Vector2 RotateVector2(Vector2 dir, float radians) {
     return (Vector2){dir.x * c - dir.y * s, dir.x * s + dir.y * c};
 }
 
+static Vector2 GunAssistedDirection(const Clearing *map, const EnemyGroup *enemies,
+                                    Vector2 origin, Vector2 direction, float angleDegrees) {
+    const float maxDistance = 550.0f;
+    const float minAlignment = cosf(angleDegrees * DEG2RAD);
+    Vector2 bestDirection = direction;
+    float bestScore = -1.0f;
+    for (int i = 0; i < ENEMY_COUNT; i++) {
+        const Enemy *enemy = &enemies->list[i];
+        if (!EnemyCanBeHit(enemy)) continue;
+        Vector2 center = EnemyCenter(enemy);
+        Vector2 offset = Vector2Subtract(center, origin);
+        float distance = Vector2Length(offset);
+        if (distance <= GUN_MUZZLE_OFFSET || distance > maxDistance) continue;
+        Vector2 candidate = Vector2Scale(offset, 1.0f / distance);
+        float alignment = Vector2DotProduct(direction, candidate);
+        if (alignment < minAlignment) continue;
+        float score = alignment - 0.04f * distance / maxDistance;
+        if (score <= bestScore || !MapHasClearPath(map, origin, center)) continue;
+        bestScore = score;
+        bestDirection = candidate;
+    }
+    return bestDirection;
+}
+
 #define KATANA_BASE_RANGE 105.0f
 #define KATANA_L1_RANGE 123.0f
 #define KATANA_BASE_RECOVERY 0.45f
@@ -1121,20 +1145,21 @@ int main(void) {
         }
         bool grabbed = IgrisHoldingPlayer(&enemies);
         Vector2 padMove = {0}, padAim = {0};
-        bool padAttack = false, padDash = false;
+        bool padAttack = false, padDash = false, gunTriggerHeld = false;
         if (!entering && !grabbed) {
             padMove = PadMovement();
             if (!UsingArcade()) padAim = PadStick(GAMEPAD_AXIS_RIGHT_X, GAMEPAD_AXIS_RIGHT_Y);
             padAttack = PadPressed(GAMEPAD_BUTTON_RIGHT_TRIGGER_1) ||
                         PadPressed(GAMEPAD_BUTTON_RIGHT_TRIGGER_2) ||
                         PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+            gunTriggerHeld = currentWeapon == WEAPON_GUN && PadDown(GAMEPAD_BUTTON_RIGHT_TRIGGER_2);
             padDash = PadPressed(GAMEPAD_BUTTON_LEFT_TRIGGER_1) ||
                       PadPressed(GAMEPAD_BUTTON_LEFT_TRIGGER_2) ||
                       PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
         }
         bool mouseAttack = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
         bool attackPressed = mouseAttack || padAttack;
-        gamepadAiming = !mouseAttack && (gamepadAiming || padAttack);
+        gamepadAiming = !mouseAttack && (gamepadAiming || padAttack || gunTriggerHeld);
         if (Vector2LengthSqr(padAim) > 0.0f)
             gamepadAimDirection = Vector2Normalize(padAim);
         else if (Vector2LengthSqr(padMove) > 0.0f)
@@ -1268,10 +1293,19 @@ int main(void) {
             walkLean = Lerp(walkLean, targetLean, 1.0f - expf(-16.0f * deltaTime));
         }
         if (currentWeapon == WEAPON_GUN) {
+            Vector2 origin = {player.x, player.y - 35.0f};
+            bool gunTrigger = !entering && !grabbed && !dodging && (attackPressed || gunTriggerHeld);
+            Vector2 gunDirection = combatAim;
+            if (gunTrigger && gamepadAiming && gun.shotCooldown <= deltaTime) {
+                float assistAngle = 26.0f;
+                if (UsingArcade()) assistAngle = 34.0f;
+                else if (Vector2LengthSqr(padAim) > 0.0f) assistAngle = 16.0f;
+                gunDirection = GunAssistedDirection(&clearing, &enemies, origin, combatAim, assistAngle);
+            }
             Vector2 aimWorld = gamepadAiming
-                ? Vector2Add((Vector2){player.x, player.y - 35.0f}, Vector2Scale(combatAim, 100.0f))
+                ? Vector2Add(origin, Vector2Scale(gunDirection, 100.0f))
                 : GetScreenToWorld2D(GetMousePosition(), camera);
-            Vector2 aimDelta = {aimWorld.x - player.x, aimWorld.y - (player.y - 35.0f)};
+            Vector2 aimDelta = Vector2Subtract(aimWorld, origin);
             if (!entering && !dodging) {
                 if (Vector2LengthSqr(aimDelta) > 4.0f)
                     gunAimFacing = PlayerWalkFacing(aimDelta, gunAimFacing);
@@ -1283,7 +1317,7 @@ int main(void) {
             float previousPose = gun.poseRemaining;
             UpdateGun(&gun, &clearing, player, aimWorld,
                       entering ? 0.0f : deltaTime,
-                      !entering && !grabbed && !dodging && attackPressed,
+                      gunTrigger,
                       weaponLevel);
             if (gun.poseRemaining > previousPose) gunAttackFacing = gunAimFacing;
         }
@@ -1384,6 +1418,77 @@ int main(void) {
             UpdateEncounterGuide(&encounter,&clearing,&enemies,deltaTime);
         int frame = walking ? 1 + (int) (walkTime * 7.0f) % 4 : 0;
 
+        bool attacking = false;
+        Texture2D bodyTexture = dodgeSprites;
+        Rectangle bodySource = {0};
+        Rectangle bodyDestination = {0};
+        Vector2 bodyOrigin = {0};
+        float bodyRotation = 0.0f;
+        if (dodging) {
+            bodySource = PlayerSpriteSource(dodgePose,facing,112,80);
+            bodyDestination = (Rectangle){player.x - 52.5f,player.y - 72.0f,105.0f,75.0f};
+        } else {
+            attacking = currentWeapon == WEAPON_KATANA && katanaAttackRemaining > 0.0f;
+            bool firing = currentWeapon == WEAPON_GUN && !walking && gun.poseRemaining > 0.0f;
+            bool invoking = currentWeapon == WEAPON_BIBLE && bible.activationRemaining > 0.0f;
+            float pose = walking ? 1+fmodf(walkTime*7,4) : 0;
+            float walkPose = fmodf(walkTime*10,8);
+            float idlePose = (float)fmod(GetTime()*6,4);
+            int bodyFacing = walking ? walkFacing : facing;
+            bodyTexture = protagonist;
+            if (attacking) {
+                bodyTexture = katanaSprites.attack[(katanaAttackId - 1) % 3];
+                float progress = 1.0f - katanaAttackRemaining / katanaAttackDuration;
+                pose = Clamp(progress * 6,0,5);
+                bodyFacing = katanaAttackFacing;
+            } else if (currentWeapon == WEAPON_KATANA) {
+                bodyTexture = walking ? katanaSprites.walk : katanaSprites.idle;
+                pose = walking ? walkPose : idlePose;
+            } else if (firing) {
+                bodyTexture = gun.body;
+                pose = Clamp((1-gun.poseRemaining/GUN_POSE_DURATION)*GUN_POSE_FRAMES,0,GUN_POSE_FRAMES-1);
+                bodyFacing = gunAttackFacing;
+            } else if (currentWeapon == WEAPON_GUN) {
+                bodyTexture = walking ? gun.walkBody : gun.idleBody;
+                pose = walking ? gunWalkPose : idlePose;
+                bodyFacing = gunAimFacing;
+            } else if (invoking) {
+                bodyTexture = bible.activation;
+                pose = Clamp((1-bible.activationRemaining/BIBLE_ACTIVATION_DURATION)*
+                             BIBLE_ACTIVATION_FRAMES,0,BIBLE_ACTIVATION_FRAMES-1);
+                bodyFacing = bibleAttackFacing;
+            } else if (currentWeapon == WEAPON_BIBLE) {
+                bodyTexture = walking ? bible.walk : bible.idle;
+                pose = walking ? walkPose : fmodf(bible.animationTime*6,8);
+            }
+            bodyDestination = (Rectangle){player.x - 30.0f, player.y - 72.0f, 60.0f, 75.0f};
+            bodySource = PlayerSpriteSource(pose,bodyFacing,64,80);
+            if (currentWeapon == WEAPON_KATANA) {
+                bodySource = PlayerSpriteSource(pose,bodyFacing,160,112);
+                bodyDestination = (Rectangle){player.x - 80.0f,
+                                               player.y - 108.0f, 160.0f, 112.0f};
+            } else if (invoking) {
+                bodySource = (Rectangle){(int)pose*128.0f,bodyFacing*112.0f,128,112};
+                // A margem extra da folha acomoda a auréola. O corpo usa a escala da marcha.
+                bodyDestination = (Rectangle){player.x - 60,player.y - 102,120,105};
+            } else if (currentWeapon == WEAPON_GUN) {
+                if (firing)
+                    bodySource = (Rectangle){(int)pose*64.0f,bodyFacing*80.0f,64,80};
+                // Só a folha da pose parada ordena os perfis como direita, esquerda.
+                if (!firing && !walking && bodyFacing >= 2)
+                    bodySource = PlayerSpriteSource(pose,5-bodyFacing,64,80);
+                bodyDestination = GunBodyDestination(&gun,bodySource,player,bodyFacing,walking,firing);
+            }
+            if (fabsf(walkLean) > .01f && !attacking && !firing && !invoking) {
+                bodyOrigin = Vector2Subtract(player, (Vector2){bodyDestination.x, bodyDestination.y});
+                bodyDestination.x = player.x;
+                bodyDestination.y = player.y;
+                bodyRotation = walkLean;
+            }
+        }
+
+        const bool clearingPlayerShadow = ClearingMapId(&clearing) == 0;
+        float dodgeLift = dodging ? sinf(PI*Clamp(dodgeRemaining/dodgeDuration,0,1)) : 0;
         SceneLights scene = {0};
         const bool dynamicLighting = GetVideoSettings()->dynamicLighting;
         const bool remastered = MapHasAtmosphere(&clearing);
@@ -1396,12 +1501,25 @@ int main(void) {
                 scene.count = 0;
                 scene.ambient = (Vector2){0};
             }
+            CollectAtmosphereSurfaces(&clearing, &scene);
+            if (scene.puddleCount) {
+                Vector2 center = {player.x,player.y-35.0f};
+                if (currentWeapon == WEAPON_GUN) {
+                    float flash = gun.flashRemaining / GUN_FLASH_DURATION;
+                    AddSceneLight(&scene,gun.flashPosition,195,.62f*flash,(Vector3){1,.78f,.43f});
+                } else if (currentWeapon == WEAPON_KATANA && katanaAttackRemaining <= katanaAttackDuration*.5f) {
+                    float swing = katanaAttackRemaining / (katanaAttackDuration*.5f);
+                    Vector2 blade = Vector2Add(center,Vector2Scale(katanaAttackDirection,64));
+                    AddSceneLight(&scene,blade,166,.39f*swing,(Vector3){1,.34f,.25f});
+                } else if (currentWeapon == WEAPON_BIBLE) {
+                    float cast = bible.activationRemaining / BIBLE_ACTIVATION_DURATION;
+                    AddSceneLight(&scene,center,190,.56f*sinf(cast*PI),(Vector3){1,.91f,.59f});
+                }
+            }
             CollectEnemyLights(&enemies, &scene);
         }
-        if (dynamicLighting || remastered) {
-            float lift = dodging ? sinf(PI*Clamp(dodgeRemaining/dodgeDuration,0,1)) : 0;
-            CollectActorShadows(&enemies, player, lift, &scene);
-        }
+        if (dynamicLighting || remastered)
+            CollectActorShadows(&enemies, player, dodgeLift, !clearingPlayerShadow, &scene);
         BeginWorldFrame();
             ClearBackground(BLACK);
             BeginMode2D(camera);
@@ -1451,6 +1569,20 @@ int main(void) {
                     if (caster->kind != SCENE_PROP)
                         DrawAtmosphereShadow(&clearing, caster->feet, caster->halfWidth);
                 }
+                if (clearingPlayerShadow) {
+                    // Essas poses incluem rastros ou magia no próprio atlas.
+                    bool effectPose = dodging || attacking ||
+                        (currentWeapon == WEAPON_BIBLE && bible.activationRemaining > 0.0f);
+                    if (effectPose) {
+                        Rectangle source = PlayerSpriteSource(frame,facing,64,80);
+                        Rectangle destination = {player.x-30.0f,player.y-72.0f,60.0f,75.0f};
+                        DrawClearingPlayerShadow(&clearing,player,protagonist,source,destination,(Vector2){0},0,dodgeLift);
+                    } else {
+                        DrawClearingPlayerShadow(&clearing,player,bodyTexture,bodySource,bodyDestination,
+                                                 bodyOrigin,bodyRotation,dodgeLift);
+                    }
+                }
+                CaptureWorldGround(&scene);
                 if (currentWeapon == WEAPON_BIBLE) DrawBiblePools(&bible);
                 BeginAtmosphereActors(&clearing);
                 DrawEnemies(&enemies, player, false);
@@ -1466,83 +1598,17 @@ int main(void) {
                 if (currentWeapon == WEAPON_BIBLE) DrawBible(&bible, player, false);
                 if (currentWeapon == WEAPON_BIBLE) DrawBibleActivation(&bible, player);
                 BeginAtmosphereActors(&clearing);
-                if (dodging) {
-                    DrawTexturePro(dodgeSprites,
-                        PlayerSpriteSource(dodgePose,facing,112,80),
-                        (Rectangle) { player.x - 52.5f, player.y - 72.0f, 105.0f, 75.0f },
-                        (Vector2) { 0, 0 }, 0.0f, WHITE);
-                } else {
-                    bool attacking = currentWeapon == WEAPON_KATANA && katanaAttackRemaining > 0.0f;
-                    bool firing = currentWeapon == WEAPON_GUN && !walking && gun.poseRemaining > 0.0f;
-                    bool invoking = currentWeapon == WEAPON_BIBLE && bible.activationRemaining > 0.0f;
-                    float pose = walking ? 1+fmodf(walkTime*7,4) : 0;
-                    float walkPose = fmodf(walkTime*10,8);
-                    float idlePose = (float)fmod(GetTime()*6,4);
-                    int bodyFacing = walking ? walkFacing : facing;
-                    Texture2D bodyTexture = protagonist;
-                    if (attacking) {
-                        bodyTexture = katanaSprites.attack[(katanaAttackId - 1) % 3];
-                        float progress = 1.0f - katanaAttackRemaining / katanaAttackDuration;
-                        pose = Clamp(progress * 6,0,5);
-                        bodyFacing = katanaAttackFacing;
-                    } else if (currentWeapon == WEAPON_KATANA) {
-                        bodyTexture = walking ? katanaSprites.walk : katanaSprites.idle;
-                        pose = walking ? walkPose : idlePose;
-                    } else if (firing) {
-                        bodyTexture = gun.body;
-                        pose = Clamp((1-gun.poseRemaining/GUN_POSE_DURATION)*GUN_POSE_FRAMES,0,GUN_POSE_FRAMES-1);
-                        bodyFacing = gunAttackFacing;
-                    } else if (currentWeapon == WEAPON_GUN) {
-                        bodyTexture = walking ? gun.walkBody : gun.idleBody;
-                        pose = walking ? gunWalkPose : idlePose;
-                        bodyFacing = gunAimFacing;
-                    } else if (invoking) {
-                        bodyTexture = bible.activation;
-                        pose = Clamp((1-bible.activationRemaining/BIBLE_ACTIVATION_DURATION)*
-                                     BIBLE_ACTIVATION_FRAMES,0,BIBLE_ACTIVATION_FRAMES-1);
-                        bodyFacing = bibleAttackFacing;
-                    } else if (currentWeapon == WEAPON_BIBLE) {
-                        bodyTexture = walking ? bible.walk : bible.idle;
-                        pose = walking ? walkPose : fmodf(bible.animationTime*6,8);
-                    }
-                    Rectangle bodyDestination = {player.x - 30.0f, player.y - 72.0f, 60.0f, 75.0f};
-                    Rectangle bodySource = PlayerSpriteSource(pose,bodyFacing,64,80);
-                    if (currentWeapon == WEAPON_KATANA) {
-                        bodySource = PlayerSpriteSource(pose,bodyFacing,160,112);
-                        bodyDestination = (Rectangle){player.x - 80.0f,
-                                                       player.y - 108.0f, 160.0f, 112.0f};
-                    } else if (invoking) {
-                        bodySource = (Rectangle){(int)pose*128.0f,bodyFacing*112.0f,128,112};
-                        // A margem extra da folha acomoda a auréola. O corpo usa a escala da marcha.
-                        bodyDestination = (Rectangle){player.x - 60,player.y - 102,120,105};
-                    } else if (currentWeapon == WEAPON_GUN) {
-                        if (firing)
-                            bodySource = (Rectangle){(int)pose*64.0f,bodyFacing*80.0f,64,80};
-                        // Só a folha da pose parada ordena os perfis como direita, esquerda.
-                        if (!firing && !walking && bodyFacing >= 2)
-                            bodySource = PlayerSpriteSource(pose,5-bodyFacing,64,80);
-                        bodyDestination = GunBodyDestination(&gun,bodySource,player,bodyFacing,walking,firing);
-                    }
-                    if (attacking && katanaAttackRemaining <= katanaAttackDuration * .5f) {
-                        Vector2 center = {player.x, player.y - 35};
-                        float angle = atan2f(katanaAttackDirection.y, katanaAttackDirection.x) * RAD2DEG;
-                        float halfArc = acosf(katanaArcDot) * RAD2DEG;
-                        float opacity = katanaAttackRemaining / (katanaAttackDuration * .5f);
-                        DrawRing(center, katanaAttackRange - 7, katanaAttackRange,
-                                 angle - halfArc, angle + halfArc, 32, Fade(MAROON, opacity * .55f));
-                        DrawRing(center, katanaAttackRange - 2, katanaAttackRange,
-                                 angle - halfArc, angle + halfArc, 32, Fade(RAYWHITE, opacity * .75f));
-                    }
-                    Vector2 bodyOrigin = {0};
-                    float bodyRotation = 0;
-                    if (fabsf(walkLean) > .01f && !attacking && !firing && !invoking) {
-                        bodyOrigin = Vector2Subtract(player, (Vector2){bodyDestination.x, bodyDestination.y});
-                        bodyDestination.x = player.x;
-                        bodyDestination.y = player.y;
-                        bodyRotation = walkLean;
-                    }
-                    DrawTexturePro(bodyTexture, bodySource, bodyDestination, bodyOrigin, bodyRotation, WHITE);
+                if (attacking && katanaAttackRemaining <= katanaAttackDuration * .5f) {
+                    Vector2 center = {player.x, player.y - 35};
+                    float angle = atan2f(katanaAttackDirection.y, katanaAttackDirection.x) * RAD2DEG;
+                    float halfArc = acosf(katanaArcDot) * RAD2DEG;
+                    float opacity = katanaAttackRemaining / (katanaAttackDuration * .5f);
+                    DrawRing(center, katanaAttackRange - 7, katanaAttackRange,
+                             angle - halfArc, angle + halfArc, 32, Fade(MAROON, opacity * .55f));
+                    DrawRing(center, katanaAttackRange - 2, katanaAttackRange,
+                             angle - halfArc, angle + halfArc, 32, Fade(RAYWHITE, opacity * .75f));
                 }
+                DrawTexturePro(bodyTexture, bodySource, bodyDestination, bodyOrigin, bodyRotation, WHITE);
                 EndAtmosphereActors();
                 for (int s = 0; s < KATANA_MAX_SHOCKWAVES; s++) {
                     const KatanaShockwave *wave = &katanaShockwaves[s];

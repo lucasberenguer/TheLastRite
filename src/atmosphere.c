@@ -72,10 +72,11 @@ typedef struct {
 
 static struct {
     Texture2D noise, glow, beam, shadow;
-    Shader fogShader, surfaceShader, actorShader;
+    Shader fogShader, surfaceShader, actorShader, playerShadowShader;
     int fogClock, fogAspect, fogCenter, fogLayers, fogPass;
     int surfaceSize, surfaceClock, surfaceZones, surfaceKind, surfaceRegion;
     int actorLights, actorColors, actorCount;
+    int shadowFeet, shadowAxis;
     AtmosphereConfig config;
     Particle particles[PARTICLES];
     int count, map, quality, flags, selected, bossPhase;
@@ -110,7 +111,7 @@ static void InitLightingShaders(void) {
         "float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n"
         "void main(){\n"
         " vec2 uv=fragTexCoord; vec4 base=texture(texture0,uv);\n"
-        " if(kind==0){\n"
+        " if(kind==0 || kind==6){\n"
         "  float weight=0.;\n"
         "  for(int i=0;i<8;i++){ vec4 r=zones[i]; vec2 t=(uv-r.xy)/max(r.zw,vec2(.001));\n"
         "   vec2 edge=smoothstep(vec2(0.),vec2(.15),min(t,1.-t));\n"
@@ -120,6 +121,11 @@ static void InitLightingShaders(void) {
         "  float row=floor(uv.y*dimensions.y/3.);\n"
         "  float wave=sin(clock*2.8+row*.076+uv.x*43.)+.45*sin(clock*1.7-row*.17);\n"
         "  float shift=clamp(floor(wave*4.8*weight*plant+.5),-3.,3.);\n"
+        "  if(kind==6){\n"
+        "   float gust=pow(max(0.,sin(clock*.78+uv.x*2.4)),3.);\n"
+        "   float leafMask=smoothstep(.01,.10,base.g-base.r*.85-base.b*.30);\n"
+        "   float bend=(sin(clock*1.7+row*.047+uv.x*22.)*.9+gust*2.7);\n"
+        "   shift=floor(clamp(bend*weight*(.22+leafMask*1.7),-5.,5.)+.5); }\n"
         "  finalColor=texture(texture0,uv+vec2(shift/dimensions.x,0.)); return; }\n"
         " vec2 pixel=(floor(uv*dimensions/2.)*2.+1.)/dimensions;\n"
         " vec2 p=(pixel-region.xy)/region.zw;\n"
@@ -235,6 +241,27 @@ void InitAtmosphere(void) {
         atmosphere.fogPass = GetShaderLocation(atmosphere.fogShader, "pass");
     }
     InitLightingShaders();
+    const char *shadowVertex =
+        "#version 330\n"
+        "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec4 vertexColor;\n"
+        "uniform mat4 mvp; uniform vec2 feet; uniform vec4 axis;\n"
+        "out vec2 fragTexCoord; out vec4 fragColor; out float height;\n"
+        "void main(){\n"
+        " vec2 local=vertexPosition.xy-feet; height=-local.y;\n"
+        " vec2 point=feet+axis.xy*height+axis.zw*local.x;\n"
+        " fragTexCoord=vertexTexCoord; fragColor=vertexColor;\n"
+        " gl_Position=mvp*vec4(point,vertexPosition.z,1.);}\n";
+    const char *shadowFragment =
+        "#version 330\n"
+        "in vec2 fragTexCoord; in vec4 fragColor; in float height;\n"
+        "uniform sampler2D texture0; out vec4 finalColor;\n"
+        "void main(){\n"
+        " float coverage=smoothstep(.28,.83,texture(texture0,fragTexCoord).a);\n"
+        " float fade=1.-.40*smoothstep(12.,96.,height);\n"
+        " finalColor=vec4(fragColor.rgb,fragColor.a*coverage*fade);}\n";
+    atmosphere.playerShadowShader = LoadShaderFromMemory(shadowVertex,shadowFragment);
+    atmosphere.shadowFeet = GetShaderLocation(atmosphere.playerShadowShader,"feet");
+    atmosphere.shadowAxis = GetShaderLocation(atmosphere.playerShadowShader,"axis");
 }
 
 void UnloadAtmosphere(void) {
@@ -243,6 +270,7 @@ void UnloadAtmosphere(void) {
     if (atmosphere.fogShader.id) UnloadShader(atmosphere.fogShader);
     if (atmosphere.surfaceZones >= 0) UnloadShader(atmosphere.surfaceShader);
     if (atmosphere.actorCount >= 0) UnloadShader(atmosphere.actorShader);
+    if (atmosphere.shadowFeet >= 0) UnloadShader(atmosphere.playerShadowShader);
 }
 
 static const char *ConfigPath(void) {
@@ -339,6 +367,22 @@ void SetAtmosphereLighting(bool enabled) {
     atmosphere.lightingEnabled = enabled;
 }
 
+void CollectAtmosphereSurfaces(const Clearing *map, SceneLights *scene) {
+    if (ClearingMapId(map) != 0) return;
+    static const Vector4 pools[SCENE_PUDDLE_LIMIT] = {
+        {.264f,.453f,.031f,.020f}, {.381f,.554f,.025f,.016f},
+        {.619f,.662f,.042f,.023f}, {.782f,.585f,.031f,.018f},
+        {.428f,.876f,.029f,.017f}
+    };
+    for (int i = 0; i < SCENE_PUDDLE_LIMIT; i++) {
+        Vector4 p = pools[i];
+        scene->puddles[i] = (Vector4){p.x*map->background.width,p.y*map->background.height,
+                                    p.z*map->background.width,p.w*map->background.height};
+    }
+    scene->puddleCount = SCENE_PUDDLE_LIMIT;
+    scene->waterTime = atmosphere.reduced ? 0.0f : atmosphere.time;
+}
+
 static bool LayerEnabled(int layer) {
     return (atmosphere.flags & layer) == layer &&
            (atmosphere.lightingEnabled || !(layer & (LIGHT | RAY)));
@@ -432,6 +476,34 @@ static void DrawGusts(Vector2 size, bool foreground) {
     }
 }
 
+static void DrawClearingLeaves(Vector2 size, bool flying) {
+    if (atmosphere.map != 0 || !(atmosphere.flags & PARTICLE) || atmosphere.reduced) return;
+    const int count = atmosphere.quality == 0 ? 15 : 26;
+    const unsigned palette[] = {0x96934b,0xc4a356,0xb77c46,0x6e823a};
+    for (int i = 0; i < count; i++) {
+        float cycle = floorf((atmosphere.time + i*1.73f) / 12.0f);
+        float age = fmodf(atmosphere.time + i*1.73f,12.0f);
+        float fall = 5.3f + .35f*(i%5);
+        float landing = Clamp(age - fall,0,3.6f);
+        if (flying != (age < fall) || age >= fall + 3.6f) continue;
+        float seed = i*17.81f + cycle*9.13f;
+        float t = fminf(age/fall,1.0f);
+        float sourceX = .13f + .66f*(.5f + .5f*sinf(seed));
+        float sourceY = .16f + .40f*(.5f + .5f*cosf(seed*1.31f));
+        float swell = .5f + .5f*sinf(t*PI + seed);
+        float x = sourceX + t*(.055f+.076f*swell) + .012f*sinf(t*8.f+seed);
+        float y = sourceY + t*(.16f+.13f*(i%4)/3.f) + .012f*sinf(t*10.f+seed);
+        int px = (int)(x*size.x*.5f)*2, py = (int)(y*size.y*.5f)*2;
+        int frame = (int)(fminf(age,fall)*5.0f+i)%4;
+        float fade = fminf(age*2,1.f)*(1.0f-Clamp((landing-2.8f)/.8f,0,1));
+        Color shade = Paint(0x25291b,fade*.42f);
+        Color leaf = Paint(palette[i%4],fade*(flying?.85f:.65f));
+        if (!flying) DrawRectangle(px-1,py+2,7,2,shade);
+        DrawRectangle(px,py,frame==1 ? 3 : 6,frame==3 ? 3 : 2,leaf);
+        if (frame!=1) DrawRectangle(px+2,py+(frame==2?-2:1),3,2,leaf);
+    }
+}
+
 void DrawAtmosphereBelow(const Clearing *map) {
     if (!atmosphere.config.mist) return;
     if ((atmosphere.flags & SHADOW) && atmosphere.map == 0)
@@ -439,6 +511,7 @@ void DrawAtmosphereBelow(const Clearing *map) {
     if (atmosphere.flags & FOG)
         FogPass(map,0,atmosphere.config.fog,atmosphere.config.mist);
     DrawGusts((Vector2){map->background.width,map->background.height},false);
+    DrawClearingLeaves((Vector2){map->background.width,map->background.height},false);
 }
 
 static void Stamp(Texture2D texture, Vector2 point, float width, float height,
@@ -493,6 +566,32 @@ void DrawAtmosphereShadow(const Clearing *map, Vector2 feet, float radius) {
           atan2f(direction.y,direction.x)*RAD2DEG,Paint(0x211529,.42f));
 }
 
+static Vector2 ClearingPlayerShadowDirection(const Clearing *map, Vector2 feet) {
+    Vector2 size = {map->background.width,map->background.height};
+    Vector2 sun = Vector2Multiply(atmosphere.config.rays[0].from,size);
+    Vector2 away = Vector2Subtract(feet,sun);
+    if (Vector2LengthSqr(away) < 1.0f) return (Vector2){0,1};
+    return Vector2Normalize(away);
+}
+
+void DrawClearingPlayerShadow(const Clearing *map, Vector2 feet, Texture2D sprite, Rectangle source,
+                              Rectangle destination, Vector2 origin, float rotation, float lift) {
+    if (!(atmosphere.flags & SHADOW)) return;
+    const unsigned shadowColor = 0x172318;
+    Stamp(atmosphere.shadow,feet,31+lift*9,12+lift*4,0,Paint(shadowColor,.56f-lift*.26f));
+    if (atmosphere.shadowFeet < 0 || !sprite.id) return;
+
+    Vector2 direction = ClearingPlayerShadowDirection(map,feet);
+    float length = 1.34f+lift*.12f;
+    Vector4 axis = {direction.x*length,direction.y*length,-direction.y*.84f,direction.x*.84f};
+    Shader shader = atmosphere.playerShadowShader;
+    BeginShaderMode(shader);
+    SetShaderValue(shader,atmosphere.shadowFeet,&feet,SHADER_UNIFORM_VEC2);
+    SetShaderValue(shader,atmosphere.shadowAxis,&axis,SHADER_UNIFORM_VEC4);
+    DrawTexturePro(sprite,source,destination,origin,rotation,Paint(shadowColor,.61f-lift*.21f));
+    EndShaderMode();
+}
+
 static Vector2 RayPoint(const LightBeam *ray, Vector2 size, float t, float lateral) {
     Vector2 from = Vector2Multiply(ray->from,size), to = Vector2Multiply(ray->to,size);
     Vector2 axis = Vector2Normalize(Vector2Subtract(to, from));
@@ -538,7 +637,7 @@ void DrawAtmosphereBackground(const Clearing *map, int bossPhase) {
         SetShaderValueV(shader,atmosphere.surfaceZones,zones,SHADER_UNIFORM_VEC4,VEGETATION);
         for (int i=0;i<VEGETATION && config->vegetation[i].width>0;i++) {
             Rectangle r=config->vegetation[i];
-            DrawSurface(map,0,(Vector2){r.x+r.width*.5f,r.y+r.height*.5f},
+            DrawSurface(map,atmosphere.map==0 ? 6 : 0,(Vector2){r.x+r.width*.5f,r.y+r.height*.5f},
                         (Vector2){r.width*.5f,r.height*.5f},time,WHITE);
         }
     }
@@ -676,6 +775,7 @@ void DrawAtmosphereAbove(const Clearing *map) {
         if (LayerEnabled(RAY)) DrawParticles(size,true);
     }
     DrawGusts(size,true);
+    DrawClearingLeaves(size,true);
     if ((atmosphere.flags & FIRE) && !atmosphere.reduced) {
         for (int i=0;i<FLAMES && atmosphere.config.flames[i].width>0;i++) {
             const SurfaceEffect *f=&atmosphere.config.flames[i];

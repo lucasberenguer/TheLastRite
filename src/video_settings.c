@@ -16,11 +16,14 @@ static VideoSettings settings = {
     .fullscreen = true, .renderScale = 100, .fpsLimit = 60, .dynamicLighting = true
 };
 static RenderTexture2D frameTarget = {0};
+static RenderTexture2D groundTarget = {0};
 static bool drawingToTarget = false;
+static bool groundCaptured;
 static Shader worldLighting;
 static bool triedWorldLighting;
 static int lightScreenSize, lightCount, lightArray, lightTints, lightAmbient;
 static int shadowLightMask, shadowCount, shadowStartsLocation, shadowShapesLocation;
+static int groundSampler, puddleCount, puddlesLocation, waterTime, worldPixel;
 
 static const char *VideoSettingsPath(void) {
     return TextFormat("%s/video_pif.cfg", GetApplicationDirectory());
@@ -114,6 +117,7 @@ void BeginGameFrame(void) {
 }
 
 void BeginWorldFrame(void) {
+    groundCaptured = false;
     if (settings.dynamicLighting && !triedWorldLighting) {
         triedWorldLighting = true;
         worldLighting = LoadShader(NULL, "assets/shaders/world_light.fs");
@@ -127,9 +131,34 @@ void BeginWorldFrame(void) {
             shadowCount = GetShaderLocation(worldLighting, "shadowCount");
             shadowStartsLocation = GetShaderLocation(worldLighting, "shadowStarts[0]");
             shadowShapesLocation = GetShaderLocation(worldLighting, "shadowShapes[0]");
+            groundSampler = GetShaderLocation(worldLighting, "groundTexture");
+            puddleCount = GetShaderLocation(worldLighting, "puddleCount");
+            puddlesLocation = GetShaderLocation(worldLighting, "puddles[0]");
+            waterTime = GetShaderLocation(worldLighting, "waterTime");
+            worldPixel = GetShaderLocation(worldLighting, "worldPixel");
         } else worldLighting = (Shader){0};
     }
     BeginVideoFrame(settings.dynamicLighting && worldLighting.id, TEXTURE_FILTER_POINT);
+}
+
+void CaptureWorldGround(const SceneLights *scene) {
+    if (!drawingToTarget || !settings.dynamicLighting || !worldLighting.id || !scene->puddleCount) return;
+    int width = frameTarget.texture.width, height = frameTarget.texture.height;
+    rlDrawRenderBatchActive();
+    if (!groundTarget.id || groundTarget.texture.width != width || groundTarget.texture.height != height) {
+        if (groundTarget.id) UnloadRenderTexture(groundTarget);
+        groundTarget = LoadRenderTexture(width, height);
+        // Creating the framebuffer resets the binding without changing the active camera.
+        rlEnableFramebuffer(frameTarget.id);
+        if (!groundTarget.id) return;
+        SetTextureFilter(groundTarget.texture, TEXTURE_FILTER_POINT);
+    }
+    rlBindFramebuffer(RL_READ_FRAMEBUFFER, frameTarget.id);
+    rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, groundTarget.id);
+    const int colorBufferBit = 0x4000; // GL_COLOR_BUFFER_BIT
+    rlBlitFramebuffer(0, 0, width, height, 0, 0, width, height, colorBufferBit);
+    rlEnableFramebuffer(frameTarget.id);
+    groundCaptured = true;
 }
 
 static void DrawFrameTexture(void) {
@@ -229,12 +258,26 @@ void DrawWorldFrame(Camera2D camera, const SceneLights *scene) {
         SetShaderValue(worldLighting, lightScreenSize, &size, SHADER_UNIFORM_VEC2);
         SetShaderValue(worldLighting, lightCount, &count, SHADER_UNIFORM_INT);
         SetShaderValue(worldLighting, lightAmbient, &ambient, SHADER_UNIFORM_VEC2);
+        int wetCount = groundCaptured ? scene->puddleCount : 0;
+        SetShaderValue(worldLighting, puddleCount, &wetCount, SHADER_UNIFORM_INT);
+        if (wetCount) {
+            Vector4 screenPuddles[SCENE_PUDDLE_LIMIT];
+            for (int i = 0; i < wetCount; i++) {
+                Vector4 puddle = scene->puddles[i];
+                Vector2 center = GetWorldToScreen2D((Vector2){puddle.x,puddle.y},camera);
+                screenPuddles[i] = (Vector4){center.x,center.y,puddle.z*camera.zoom,puddle.w*camera.zoom};
+            }
+            SetShaderValueV(worldLighting,puddlesLocation,screenPuddles,SHADER_UNIFORM_VEC4,wetCount);
+            SetShaderValue(worldLighting,waterTime,&scene->waterTime,SHADER_UNIFORM_FLOAT);
+            SetShaderValue(worldLighting,worldPixel,&camera.zoom,SHADER_UNIFORM_FLOAT);
+        }
         UploadWorldShadows(camera, scene, size, screenLights, count);
         if (count > 0) {
             SetShaderValueV(worldLighting, lightArray, screenLights, SHADER_UNIFORM_VEC4, count);
             SetShaderValueV(worldLighting, lightTints, tints, SHADER_UNIFORM_VEC3, count);
         }
         BeginShaderMode(worldLighting);
+        if (wetCount) SetShaderValueTexture(worldLighting,groundSampler,groundTarget.texture);
     }
     DrawFrameTexture();
     if (lit) EndShaderMode();
@@ -273,6 +316,8 @@ void BeginGameScissor(int x, int y, int width, int height) {
 void UnloadVideoFrame(void) {
     if (frameTarget.id) UnloadRenderTexture(frameTarget);
     frameTarget = (RenderTexture2D){0};
+    if (groundTarget.id) UnloadRenderTexture(groundTarget);
+    groundTarget = (RenderTexture2D){0};
     if (worldLighting.id) UnloadShader(worldLighting);
     worldLighting = (Shader){0};
     triedWorldLighting = false;

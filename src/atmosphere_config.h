@@ -19,16 +19,14 @@ enum { DIRECTIONAL, FROM_SOURCE };
 
 static const AtmosphereConfig configs[] = {
     [0] = {
-        .vegetation={Z(4,7,174,54),Z(139,9,98,41),Z(793,8,196,66),Z(37,442,109,65),
-                     Z(230,502,114,55),Z(777,438,87,44),Z(326,130,61,35),Z(615,418,54,45)},
-        .gustCount=12,.gustColors={0x929d4c,0xe0bd51},
+        .vegetation={Z(0,0,197,92),Z(306,0,112,104),Z(709,0,240,106),Z(0,228,100,181),
+                     Z(1,449,185,111),Z(195,476,133,84),Z(814,433,186,127),Z(885,148,115,239)},
         .fog=0x71876d,.mist=.09f,.tint=0x35543b,.shadow={-.87f,.49f},
         .lights={LIGHT(.517f,.088f,.052f,0xffc75b,.13f,PULSE),
                  LIGHT(.68f,.12f,.27f,0xffd484,.13f,STEADY)},
         .rays={RAY(.682f,.012f,.41f,.86f,.044f,0xffd16d,.16f),
                RAY(.732f,.03f,.49f,.76f,.026f,0xffdc96,.11f)},
-        .emitters={EMIT(LEAF,.13f,.18f,.72f,.60f,10,0xc6a84d),
-                   EMIT(GLOW,.24f,.31f,.52f,.42f,8,0xffdf8a)}
+        .emitters={EMIT(GLOW,.24f,.31f,.52f,.42f,8,0xffdf8a)}
     },
     [1] = {
         .vegetation={Z(7,8,113,43),Z(113,7,81,33),Z(873,9,116,51),

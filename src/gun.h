@@ -13,6 +13,8 @@
 #define GUN_L1_SHOT_INTERVAL 0.14f
 #define GUN_BASE_SHOT_SPEED 760.0f
 #define GUN_L1_SHOT_SPEED 860.0f
+#define GUN_MUZZLE_OFFSET 32.0f
+#define GUN_FLASH_DURATION 0.095f
 #define GUN_L3_SPREAD_DEG 5.0f
 #define GUN_L5_DUAL_OFFSET 13.0f
 #define GUN_BASE_MAX_HITS 1
@@ -47,6 +49,8 @@ typedef struct Gun {
     GunImpact impacts[GUN_MAX_IMPACTS];
     Vector2 muzzle;
     Vector2 aim;
+    Vector2 flashPosition;
+    float flashRemaining;
     float poseRemaining;
     float shotCooldown;
     int level;

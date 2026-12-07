@@ -1,5 +1,19 @@
 # Jogo PIF — continuidade entre computadores e chats
 
+## Clareira pós-chuva (07/12/2026)
+
+- A Clareira tem rajadas suaves nas copas, folhas que voam e pousam, e cinco poças no terreno. As poças espelham a imagem da cena em tempo real, com ondulações em pixels. Uma cópia do chão antes do desenho dos atores evita pintar água por cima dos sprites. A opção de iluminação dinâmica controla as poças e as luzes de combate.
+- O disparo da pistola ilumina a cena no quadro em que a bala é liberada. O corte da katana e a ativação da Bíblia também iluminam o entorno. Rochas e monólitos da Clareira podem projetar sombras junto aos atores sob as luzes de combate.
+- O clarão da pistola tem raio de 195 e intensidade de pico de 0,62. Na Clareira, a sombra do jogador parte dos pés, usa a silhueta do sprite e perde opacidade na ponta. Durante poses com rastros ou magia, é usada a silhueta do sprite base. A captura e o teste de reflexo também verificam a projeção da sombra.
+- A build Release passou na validação por imagem do reflexo dinâmico e da sobreposição dos sprites, na auditoria de atmosfera e nos testes de encontro, colisão e conectividade. A captura está em `out/review/audit/atmosfera/clareira-pos-chuva.png`. Faltam a avaliação de desempenho no arcade e a adaptação visual aos demais mapas.
+- A sombra do protagonista é projetada para longe da origem do feixe principal atrás da árvore. A direção é recalculada a partir dos pés em cada quadro.
+
+## Assistência de mira da pistola (07/12/2026)
+
+- A pistola ajusta a direção a cada disparo de controle ou arcade para um inimigo atingível, desobstruído e a até 550 unidades. O desvio máximo é de 16° com o analógico direito, 26° com a direção de movimento do controle e 34° com a alavanca do arcade. O disparo segue a direção original quando não encontra alvo dentro desse cone.
+- Segurar R2 (RT no Xbox) repete os disparos na cadência da pistola. A trajetória de cada bala é definida quando o disparo começa. Mouse, katana e Bíblia mantêm os comandos anteriores.
+- A build Release e o teste automatizado de mira e cadência passaram. A sensação da assistência ainda precisa ser conferida com controle e arcade físicos.
+
 ## Menu e entrada do arcade (07/12/2026)
 
 - O menu principal tem Iniciar, Continuar, Configurações, Créditos e Sair. Os atalhos de prática da Vila e das duas Capelas, o atalho visual de Ferramentas e a tela de configuração do arcade foram retirados. F1 continua disponível para abrir as ferramentas.

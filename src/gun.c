@@ -139,6 +139,7 @@ void ResetGun(Gun *gun) {
     memset(gun->impacts, 0, sizeof(gun->impacts));
     gun->poseRemaining = 0.0f;
     gun->shotCooldown = 0.0f;
+    gun->flashRemaining = 0.0f;
     gun->aim = (Vector2){1.0f, 0.0f};
     gun->level = 0;
 }
@@ -148,12 +149,13 @@ void UpdateGun(Gun *gun, const Clearing *clearing, Vector2 player,
     gun->level = level;
     gun->poseRemaining = fmaxf(0.0f, gun->poseRemaining-dt);
     gun->shotCooldown = fmaxf(0.0f, gun->shotCooldown-dt);
+    gun->flashRemaining = fmaxf(0.0f, gun->flashRemaining-dt);
     for (int i=0; i<GUN_MAX_IMPACTS; i++)
         gun->impacts[i].remaining = fmaxf(0.0f, gun->impacts[i].remaining-dt);
     Vector2 origin = {player.x, player.y-35.0f};
     Vector2 delta = Vector2Subtract(aimWorld, origin);
     if (Vector2LengthSqr(delta) > 4.0f) gun->aim = Vector2Normalize(delta);
-    gun->muzzle = Vector2Add(origin, Vector2Scale(gun->aim, 32.0f));
+    gun->muzzle = Vector2Add(origin, Vector2Scale(gun->aim, GUN_MUZZLE_OFFSET));
 
     bool spawned[GUN_MAX_SHOTS] = {false};
     float interval = level >= 1 ? GUN_L1_SHOT_INTERVAL : SHOT_INTERVAL;
@@ -182,6 +184,8 @@ void UpdateGun(Gun *gun, const Clearing *clearing, Vector2 player,
             shot->delay -= anticipation;
             activeDt -= anticipation;
             if (shot->delay <= 0.0f && !fired) {
+                gun->flashPosition = shot->position;
+                gun->flashRemaining = GUN_FLASH_DURATION;
                 PlaySfx(SFX_GUN);
                 fired=true;
             }

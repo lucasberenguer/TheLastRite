@@ -35,6 +35,7 @@ void CycleVideoFpsLimit(VideoSettings *video, int direction);
 void BeginGameFrame(void);
 /* Renderiza o cenário numa textura e o compõe antes do HUD. */
 void BeginWorldFrame(void);
+void CaptureWorldGround(const SceneLights *scene);
 void DrawWorldContactShadows(Camera2D camera, const SceneLights *scene);
 void DrawWorldFrame(Camera2D camera, const SceneLights *scene);
 void EndGameFrame(void);

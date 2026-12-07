@@ -126,6 +126,12 @@ bool PadPressed(int button) {
     return gamepad >= 0 && IsGamepadButtonPressed(gamepad, button);
 }
 
+bool PadDown(int button) {
+    for (int i = 0; i < ARCADE_ACTIONS; ++i)
+        if (arcadeDown[i] && arcadeButtons[i] == button) return true;
+    return gamepad >= 0 && IsGamepadButtonDown(gamepad, button);
+}
+
 bool PadButtonPressed(void) { return padButtonPressed; }
 
 Vector2 PadStick(int xAxis, int yAxis) {

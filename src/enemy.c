@@ -1312,8 +1312,10 @@ static bool BoneLordHidden(const Enemy *boss) {
            boss->stateTime >= BONE_DASH_HIDE && boss->stateTime < BONE_DASH_REAPPEAR;
 }
 
-void CollectActorShadows(const EnemyGroup *group, Vector2 player, float dodgeLift, SceneLights *scene) {
-    AddSceneCaster(scene,player,24 + 5*dodgeLift,91,.65f - .31f*dodgeLift,SCENE_MAIN_ACTOR);
+void CollectActorShadows(const EnemyGroup *group, Vector2 player, float dodgeLift,
+                         bool castPlayer, SceneLights *scene) {
+    if (castPlayer)
+        AddSceneCaster(scene,player,24 + 5*dodgeLift,91,.65f - .31f*dodgeLift,SCENE_MAIN_ACTOR);
     for (int i = 0; i < ENEMY_COUNT; i++) {
         const Enemy *enemy = &group->list[i];
         if (enemy->state == ENEMY_GONE || enemy->state == ENEMY_QUEUED ||

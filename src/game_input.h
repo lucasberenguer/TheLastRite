@@ -9,6 +9,7 @@ bool KeyDown(int key);
 int TextInputPressed(void);
 bool PadButtonPressed(void);
 bool PadPressed(int button);
+bool PadDown(int button);
 bool PadNavigate(int direction);
 Vector2 PadMovement(void);
 Vector2 PadStick(int xAxis, int yAxis);

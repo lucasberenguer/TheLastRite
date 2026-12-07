@@ -1,6 +1,7 @@
 /* Uses the production renderer with a fixed clock and individual layers.
  * Run CTest atmosphere_audit from a built tree with the copied assets. */
 #include "atmosphere.c"
+#include "video_settings.h"
 
 enum { WIDTH = 1280, HEIGHT = 720 };
 static const char *output = "audit/atmosfera";
@@ -56,13 +57,91 @@ static double Sample(RenderTexture2D target, const Clearing *map, int flags,
     return diff;
 }
 
-int main(void) {
+static Image RenderClearingWater(const Clearing *map, SceneLights scene, Color marker, bool shadow) {
+    float zoom=fminf(WIDTH/(float)map->background.width,HEIGHT/(float)map->background.height);
+    Camera2D camera={{WIDTH*.5f,HEIGHT*.5f},{map->background.width*.5f,map->background.height*.5f},0,zoom};
+    Vector4 pool=scene.puddles[2];
+    BeginWorldFrame();
+    ClearBackground(BLACK);
+    BeginMode2D(camera);
+    DrawAtmosphereBackground(map,1);
+    DrawAtmosphereBelow(map);
+    Vector2 feet={pool.x-1,pool.y-25};
+    Rectangle source={0,0,64,80};
+    Rectangle destination={feet.x-32,feet.y-76,64,80};
+    if (shadow) DrawClearingPlayerShadow(map,feet,hero,source,destination,(Vector2){0},0,0);
+    CaptureWorldGround(&scene);
+    DrawTexturePro(hero,source,destination,(Vector2){0},0,WHITE);
+    if (marker.a) {
+        DrawRectangle(pool.x-29,pool.y-pool.w*2.7f,19,23,marker);
+        DrawRectangle(pool.x+9,pool.y-6,20,12,marker);
+    }
+    DrawAtmosphereAbove(map);
+    EndMode2D();
+    DrawWorldFrame(camera,&scene);
+    Image result=LoadImageFromScreen();
+    EndGameFrame();
+    return result;
+}
+
+static int CheckClearingWater(void) {
+    Clearing map={0};
+    if (!InitClearing(&map)) return 5;
+    LoadMapAtmosphere(0);
+    AdvanceAtmosphere(2.7f,true);
+    SceneLights scene={0};
+    CollectAtmosphereSurfaces(&map,&scene);
+    Image wet=RenderClearingWater(&map,scene,BLANK,true);
+    SceneLights dryScene=scene;
+    dryScene.puddleCount=0;
+    Image dry=RenderClearingWater(&map,dryScene,BLANK,true);
+    Image red=RenderClearingWater(&map,scene,RED,false);
+    Image blue=RenderClearingWater(&map,scene,SKYBLUE,false);
+    Image dryRed=RenderClearingWater(&map,dryScene,RED,false);
+    Image noShadow=RenderClearingWater(&map,dryScene,BLANK,false);
+    double water=Difference(dry,wet,(Rectangle){.584f,.643f,.072f,.037f});
+    double reflection=Difference(red,blue,(Rectangle){.600f,.650f,.011f,.014f});
+    double covered=Difference(red,dryRed,(Rectangle){.628f,.659f,.007f,.005f});
+    double outside=Difference(dry,wet,(Rectangle){.66f,.40f,.08f,.13f});
+    double silhouette=Difference(dry,noShadow,(Rectangle){.585f,.655f,.055f,.074f});
+    double aboveFeet=Difference(dry,noShadow,(Rectangle){.555f,.520f,.045f,.035f});
+    Vector2 sun=Vector2Multiply(atmosphere.config.rays[0].from,
+                               (Vector2){map.background.width,map.background.height});
+    Vector2 left=ClearingPlayerShadowDirection(&map,Vector2Add(sun,(Vector2){-200,250}));
+    Vector2 right=ClearingPlayerShadowDirection(&map,Vector2Add(sun,(Vector2){200,250}));
+    Vector2 center=ClearingPlayerShadowDirection(&map,Vector2Add(sun,(Vector2){0,250}));
+    bool followsSun=left.x<0 && right.x>0 && left.y>0 && right.y>0 &&
+                    Vector2Equals(center,(Vector2){0,1});
+    printf("Clearing water: ground %.2f, live reflection %.2f, foreground %.2f, outside %.2f, "
+           "projected silhouette %.2f, above feet %.2f\n",water,reflection,covered,outside,silhouette,aboveFeet);
+    ExportImage(wet,TextFormat("%s/clareira-pos-chuva.png",output));
+    UnloadImage(wet);
+    UnloadImage(dry);
+    UnloadImage(red);
+    UnloadImage(blue);
+    UnloadImage(dryRed);
+    UnloadImage(noShadow);
+    UnloadClearing(&map);
+    return !(water>3.0 && reflection>3.0 && covered<1.0 && outside<1.0 &&
+             silhouette>3.0 && aboveFeet<silhouette*.12 && followsSun);
+}
+
+int main(int argc, char **argv) {
     SetConfigFlags(FLAG_WINDOW_HIDDEN);
     InitWindow(WIDTH,HEIGHT,"Auditoria atmosfera");
     if (!IsWindowReady()) return 2;
     InitAtmosphere();
     if (atmosphere.fogPass<0 || atmosphere.surfaceZones<0 || atmosphere.actorCount<0) return 3;
     MakeDirectory(output);
+    if (argc==2 && !strcmp(argv[1],"--clearing-water")) {
+        hero=LoadTexture("assets/protagonista.png");
+        int result=CheckClearingWater();
+        UnloadTexture(hero);
+        UnloadVideoFrame();
+        UnloadAtmosphere();
+        CloseWindow();
+        return result;
+    }
     FILE *csv=fopen(TextFormat("%s/medicoes.csv",output),"w");
     if (!csv) return 4;
     FILE *timeline=fopen(TextFormat("%s/quadros.csv",output),"w");

@@ -394,9 +394,55 @@ static void CheckIgrisDefeatFlow(void) {
     puts("Igris defeat animation preceded the aftermath, and the saved aftermath resumed.");
 }
 
+static void CheckPistolAim(void) {
+    Clearing map = {
+        .background = {.width = 1024, .height = 768},
+        .playableBounds = {0, 0, 1024, 768}
+    };
+    const Vector2 origin = {300, 300};
+    const Vector2 right = {1, 0};
+    EnemyGroup enemies = {0};
+    enemies.list[0].position = (Vector2){500, 436};
+    enemies.list[0].health = 100;
+    assert(Vector2Equals(GunAssistedDirection(&map, &enemies, origin, right, 16), right));
+    Vector2 arcadeAim = GunAssistedDirection(&map, &enemies, origin, right, 34);
+    assert(Vector2Equals(arcadeAim, Vector2Normalize((Vector2){200, 100})));
+
+    enemies.list[1].position = (Vector2){520, 336};
+    enemies.list[1].health = 100;
+    assert(Vector2Equals(GunAssistedDirection(&map, &enemies, origin, right, 34), right));
+    map.obstacles[0] = (Rectangle){390, 280, 25, 40};
+    map.obstacleCount = 1;
+    assert(Vector2Equals(GunAssistedDirection(&map, &enemies, origin, right, 34), arcadeAim));
+    enemies.list[0].state = ENEMY_SPAWNING;
+    assert(Vector2Equals(GunAssistedDirection(&map, &enemies, origin, right, 34), right));
+    enemies.list[1].position = (Vector2){900, 356};
+    assert(Vector2Equals(GunAssistedDirection(&map, &enemies, origin, right, 34), right));
+    enemies.list[1].position = (Vector2){100, 336};
+    assert(Vector2Equals(GunAssistedDirection(&map, &enemies, origin, right, 34), right));
+
+    Gun gun = {0};
+    Vector2 player = Vector2Add(origin, (Vector2){0, 35});
+    UpdateGun(&gun, &map, player, Vector2Add(origin, Vector2Scale(arcadeAim, 100)), 0, true, 0);
+    assert(gun.shots[0].life > 0 && Vector2Equals(gun.shots[0].direction, arcadeAim));
+    Vector2 nextAim = Vector2Add(origin, Vector2Scale(right, 100));
+    UpdateGun(&gun, &map, player, nextAim, GUN_BASE_SHOT_INTERVAL / 2, true, 0);
+    assert(Vector2Equals(gun.shots[0].direction, arcadeAim));
+    assert(gun.shots[1].life == 0);
+    UpdateGun(&gun, &map, player, nextAim, GUN_BASE_SHOT_INTERVAL / 2, true, 0);
+    assert(gun.shots[1].life > 0 && Vector2Equals(gun.shots[1].direction, right));
+    UpdateGun(&gun, &map, player, nextAim, GUN_BASE_SHOT_INTERVAL, false, 0);
+    assert(gun.shotCooldown == 0 && gun.shots[2].life == 0);
+    puts("Pistol aim respects the cone and line of sight. Held fire respects the shot interval.");
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout,NULL,_IONBF,0);
     SetTraceLogLevel(LOG_WARNING);
+    if (argc==2 && !strcmp(argv[1],"--pistol-aim")) {
+        CheckPistolAim();
+        return 0;
+    }
     if (argc==2 && !strcmp(argv[1],"--igris-defeat")) {
         CheckIgrisDefeatFlow();
         return 0;

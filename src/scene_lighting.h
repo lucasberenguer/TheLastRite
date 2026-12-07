@@ -2,7 +2,8 @@
 #define SCENE_LIGHTING_H
 #include "raylib.h"
 
-enum { SCENE_LIGHT_LIMIT = 8, SCENE_CASTER_LIMIT = 56, SCENE_SHADOW_LIMIT = 7 };
+enum { SCENE_LIGHT_LIMIT = 8, SCENE_CASTER_LIMIT = 56, SCENE_SHADOW_LIMIT = 7,
+       SCENE_PUDDLE_LIMIT = 5 };
 typedef enum SceneCasterKind {
     SCENE_MAIN_ACTOR, SCENE_PROP, SCENE_MINION, SCENE_CASTER_KINDS
 } SceneCasterKind;
@@ -25,6 +26,9 @@ typedef struct SceneLights {
     Vector2 ambient; /* dessaturação e redução de luminosidade */
     SceneCaster casters[SCENE_CASTER_LIMIT];
     int casterCount;
+    Vector4 puddles[SCENE_PUDDLE_LIMIT]; /* world center and half-size */
+    int puddleCount;
+    float waterTime;
 } SceneLights;
 
 static inline void AddSceneLight(SceneLights *scene, Vector2 point, float radius,
