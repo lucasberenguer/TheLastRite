@@ -337,24 +337,7 @@ int main(void) {
     int audioMap=ClearingMapId(&clearing), audioHealth=playerHealth;
     bool audioWasInRun=false;
     while (!WindowShouldClose()) {
-        bool calibratingArcade = ArcadeCalibrationActive();
         UpdateGameInput();
-        if (!calibratingArcade && screen == 0 && !devTools.open &&
-            IsKeyPressed(KEY_F9))
-            BeginArcadeCalibration();
-        if (calibratingArcade || ArcadeCalibrationActive()) {
-            BeginGameFrame();
-                ClearBackground((Color){24,17,27,255});
-                float width = GetScreenWidth(), middle = GetScreenHeight() * .5f;
-                DrawGameTextIn("Configurar arcade", (Rectangle){24,middle-125,width-48,60},
-                               46, GOLD, GAME_TEXT_TITLE);
-                DrawGameTextIn(ArcadeCalibrationPrompt(), (Rectangle){24,middle-34,width-48,56},
-                               32, RAYWHITE, GAME_TEXT_BODY);
-                DrawGameTextIn(ArcadeCalibrationStatus(), (Rectangle){24,middle+45,width-48,38},
-                               21, LIGHTGRAY, GAME_TEXT_BODY);
-            EndGameFrame();
-            continue;
-        }
         bool gamepadAiming = UsingGamepad();
         bool gesture=PadButtonPressed() || IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ||
             IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
@@ -394,11 +377,7 @@ int main(void) {
         bool resolvingDeath=(screen==2 || screen==3) && playerHealth<=0;
         bool toolsBlocked=resolvingDeath || choosingWeaponAfterDeath || speedrunNamePending;
         if (toolsBlocked) devTools.open=false;
-        Rectangle toolsButton={16,12,194,38};
-        bool toolsClicked=screen==0 && MenuControlsVisible(&menu) && !devTools.open &&
-            CheckCollisionPointRec(GetMousePosition(),toolsButton) &&
-            IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
-        bool devToggle=!toolsBlocked && (KeyPressed(KEY_F1) || toolsClicked);
+        bool devToggle=!toolsBlocked && IsKeyPressed(KEY_F1);
         bool devWasOpen=devTools.open;
         if (devToggle && !devWasOpen) {
             devTools.open=true;
@@ -571,10 +550,6 @@ int main(void) {
         if (screen == 0) {
             MenuAction action = UpdateMenu(&menu);
             if (action == MENU_QUIT) break;
-            if (action == MENU_ARCADE) {
-                BeginArcadeCalibration();
-                continue;
-            }
             if (action == MENU_START) {
                 weaponSelect.selected = 0;
                 screen = 1;
@@ -597,63 +572,6 @@ int main(void) {
                     playerSpeed=progress.speed;
                     screen=2;
                 }
-            } else if (action == MENU_TEST_VILLA) {
-                if (!clearing.village) {
-                    UnloadClearing(&clearing);
-                    clearing = (Clearing){0};
-                    if (!InitVillage(&clearing)) break;
-                }
-                RunProgress progress = {
-                    .map = 2,
-                    .stage = CLEARING_BOSS_STAGE,
-                    .weapon = WEAPON_KATANA,
-                    .initialWeapon = WEAPON_KATANA,
-                    .health = 140,
-                    .maxHealth = 140,
-                    .speed = 235.0f,
-                    .damage = 28.0f,
-                    .bossPower = 1.0f,
-                    .guardianIntroSeen = true,
-                    .weaponLevel = {2, 2, 2}
-                };
-                BeginEncounter(&encounter, &enemies, &clearing, progress, clearing.spawn);
-                encounter.practice = true;
-                SpeedrunStart(0,false);
-                currentWeapon = progress.weapon;
-                playerMaxHealth = progress.maxHealth;
-                playerHealth = progress.health;
-                playerSpeed = progress.speed;
-                screen = 2;
-            } else if (action == MENU_TEST_CHAPEL || action == MENU_TEST_INVERTED_CHAPEL) {
-                int chapelMap=action==MENU_TEST_CHAPEL ? CHAPEL_MAP : INVERTED_CHAPEL_MAP;
-                if (ClearingMapId(&clearing)!=chapelMap) {
-                    UnloadClearing(&clearing);
-                    clearing = (Clearing){0};
-                    if (!InitCampaignMap(&clearing,chapelMap)) break;
-                }
-                RunProgress progress = {
-                    .map = chapelMap,
-                    .angelSceneCompleted = chapelMap==INVERTED_CHAPEL_MAP,
-                    .angelBlessingUses = chapelMap==INVERTED_CHAPEL_MAP,
-                    .stage = CLEARING_BOSS_STAGE,
-                    .weapon = WEAPON_KATANA,
-                    .initialWeapon = WEAPON_KATANA,
-                    .health = 140,
-                    .maxHealth = 140,
-                    .speed = 235.0f,
-                    .damage = 28.0f,
-                    .bossPower = 1.0f,
-                    .guardianIntroSeen = true,
-                    .weaponLevel = {2, 2, 2}
-                };
-                BeginEncounter(&encounter, &enemies, &clearing, progress, clearing.spawn);
-                encounter.practice = true;
-                SpeedrunStart(0,false);
-                currentWeapon = progress.weapon;
-                playerMaxHealth = progress.maxHealth;
-                playerHealth = progress.health;
-                playerSpeed = progress.speed;
-                screen = 2;
             }
             if (screen == 2) {
                 player = clearing.spawn;
@@ -675,12 +593,6 @@ int main(void) {
             BeginGameFrame();
                 ClearBackground(BLACK);
                 DrawMenu(&menu);
-                if (MenuControlsVisible(&menu)) {
-                    bool hoverTools=CheckCollisionPointRec(GetMousePosition(),toolsButton);
-                    DrawRectangleRec(toolsButton,hoverTools?MAROON:Fade(BLACK,.65f));
-                    DrawRectangleLinesEx(toolsButton,1,GOLD);
-                    DrawGameTextIn("Ferramentas (F1)",toolsButton,20,RAYWHITE,GAME_TEXT_BODY);
-                }
             EndGameFrame();
             continue;
         }

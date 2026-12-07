@@ -11,7 +11,7 @@ enum { PAUSE_SCENE = 0, PAUSE_PLATE = 2, PAUSE_ICON = 3, PAUSE_FRAME = 4, MENU_B
 
 static const Color buttonText = {255, 226, 181, 255};
 
-enum MainMenuButton { MAIN_START, MAIN_CONTINUE, MAIN_SETTINGS, MAIN_ARCADE, MAIN_CREDITS, MAIN_QUIT, MAIN_BUTTON_COUNT };
+enum MainMenuButton { MAIN_START, MAIN_CONTINUE, MAIN_SETTINGS, MAIN_CREDITS, MAIN_QUIT, MAIN_BUTTON_COUNT };
 static const float menuIntroDuration = 3.8f;
 static const float menuDepartureDuration = 0.68f;
 
@@ -59,18 +59,6 @@ static Rectangle MainButtonBounds(const Menu *m, int index) {
     float rowHeight = fmaxf(1.0f, (bottom - top) / MAIN_BUTTON_COUNT);
     float width = fminf(canvas.width * 0.37f, 4.15f * rowHeight);
     return (Rectangle){(GetScreenWidth() - width) / 2, top + index * rowHeight, width, rowHeight};
-}
-
-static Rectangle TestButtonBounds(void) {
-    return (Rectangle){GetScreenWidth() - 174.0f, GetScreenHeight() - 62.0f, 146.0f, 40.0f};
-}
-
-static Rectangle TestChapelButtonBounds(void) {
-    return (Rectangle){GetScreenWidth() - 332.0f, GetScreenHeight() - 62.0f, 146.0f, 40.0f};
-}
-
-static Rectangle TestInvertedChapelButtonBounds(void) {
-    return (Rectangle){GetScreenWidth() - 536.0f, GetScreenHeight() - 62.0f, 190.0f, 40.0f};
 }
 
 static void UpdateButtonFocus(float focus[4], int selected, float dt) {
@@ -863,8 +851,6 @@ MenuAction UpdateMenu(Menu *m) {
                    PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_DOWN) || PadPressed(GAMEPAD_BUTTON_MIDDLE_RIGHT);
     bool ranking = KeyPressed(KEY_L) || PadPressed(GAMEPAD_BUTTON_MIDDLE_LEFT) ||
                    (UsingArcade() && PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_LEFT));
-    // Any physical button can open calibration once this item is highlighted.
-    if (m->page == 0 && m->selected == MAIN_ARCADE && ArcadeRawButtonPressed()) return MENU_ARCADE;
     if (m->page == 4) {
         if (back || KeyPressed(KEY_BACKSPACE) || ranking) m->page=0;
         return MENU_NONE;
@@ -897,18 +883,6 @@ MenuAction UpdateMenu(Menu *m) {
             if (CheckCollisionPointRec(mouse, MainButtonBounds(m, i))) m->selected = i;
     }
     if (previousSelection != m->selected) PlaySfx(SFX_UI_FOCUS);
-    if (click && CheckCollisionPointRec(mouse, TestButtonBounds())) {
-        PlayAudioFeedback(&m->audio);
-        return MENU_TEST_VILLA;
-    }
-    if (click && CheckCollisionPointRec(mouse, TestChapelButtonBounds())) {
-        PlayAudioFeedback(&m->audio);
-        return MENU_TEST_CHAPEL;
-    }
-    if (click && CheckCollisionPointRec(mouse, TestInvertedChapelButtonBounds())) {
-        PlayAudioFeedback(&m->audio);
-        return MENU_TEST_INVERTED_CHAPEL;
-    }
     if (!click && !confirm) return MENU_NONE;
     if (click && !CheckCollisionPointRec(mouse, MainButtonBounds(m, m->selected))) return MENU_NONE;
     if (m->selected != MAIN_CONTINUE || m->hasSave) PlayAudioFeedback(&m->audio);
@@ -916,7 +890,6 @@ MenuAction UpdateMenu(Menu *m) {
         case MAIN_START: if (m->hasSave) { m->page = 3; return MENU_NONE; } return BeginMenuDeparture(m);
         case MAIN_CONTINUE: return m->hasSave ? MENU_CONTINUE : MENU_NONE;
         case MAIN_SETTINGS: m->page = 1; return MENU_NONE;
-        case MAIN_ARCADE: return MENU_ARCADE;
         case MAIN_CREDITS: m->page = 2; return MENU_NONE;
         case MAIN_QUIT: return MENU_QUIT;
         default: return MENU_NONE;
@@ -935,15 +908,6 @@ static void DrawMainButton(const Menu *m, int index) {
     float opacity = SmoothRange(2.03f + index*.22f, 2.60f + index*.22f, m->introTime);
     if (m->starting && !selected) opacity *= 1-SmoothRange(0, .25f, m->departureTime);
     if (opacity <= 0) return;
-    if (index == MAIN_ARCADE) {
-        float height = bounds.height * .76f;
-        Rectangle plate = {bounds.x + bounds.width*.09f, bounds.y + (bounds.height-height)*.5f,
-                           bounds.width*.82f, height};
-        DrawRectangleRounded(plate, .24f, 8, Fade(MAROON, opacity*(selected || hovered ? .94f : .65f)));
-        DrawRectangleRoundedLinesEx(plate, .24f, 8, selected ? 2.0f : 1.0f, Fade(buttonText, opacity));
-        DrawGameTextIn("Configurar arcade", plate, height*.46f, Fade(buttonText, opacity), GAME_TEXT_TITLE);
-        return;
-    }
     float scale = fminf(bounds.width / sprite.width, bounds.height / sprite.height);
     if (!selected && !hovered) scale *= 0.96f;
     if (pressed) scale *= .97f;
@@ -958,8 +922,7 @@ static void DrawMainButton(const Menu *m, int index) {
     DrawTexturePro(m->mainButtons, sprite, dest, (Vector2){0}, 0, tint);
     if (m->buttonGlow.id && !disabled && (selected || hovered)) {
         int pulse = reduced ? 5 : (int)(fmodf(m->sceneTime, 1.6f)*7.5f);
-        int artIndex = index > MAIN_ARCADE ? index - 1 : index;
-        int frame = artIndex*12 + pulse;
+        int frame = index*12 + pulse;
         Rectangle glow = {(frame%6)*360, (frame/6)*93, 360, 93};
         Color light = pressed ? (Color){255,225,146,255} : WHITE;
         DrawTexturePro(m->buttonGlow, glow, dest, (Vector2){0}, 0, Fade(light, opacity*(selected ? 1 : .60f)));
@@ -973,13 +936,6 @@ static void DrawMainButton(const Menu *m, int index) {
     }
 }
 
-static void DrawMainMenuShortcut(const char *label, Rectangle bounds) {
-    bool hovered = CheckCollisionPointRec(GetMousePosition(), bounds);
-    Color border = Fade(buttonText, hovered ? 0.75f : 0.32f);
-    DrawRectangleRounded(bounds, 0.20f, 8, Fade((Color){30, 12, 24, 255}, hovered ? 0.88f : 0.70f));
-    DrawRectangleRoundedLinesEx(bounds, 0.20f, 8, 1, border);
-    DrawGameTextIn(label, bounds, 20, hovered ? RAYWHITE : buttonText, GAME_TEXT_TITLE);
-}
 
 void DrawMenu(const Menu *m) {
     DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), (Color){22, 15, 22, 255});
@@ -1038,13 +994,10 @@ void DrawMenu(const Menu *m) {
         DrawGameTextIn(InputHint("L: Ranking de speedrun", "[Share]: ranking de speedrun"), (Rectangle){16, GetScreenHeight()-48, 230, 30},
                        18, buttonText, GAME_TEXT_BODY);
         if (UsingGamepad())
-            DrawGameTextIn(UsingAutomaticArcade() ? "Alavanca: navegar  ·  Botão 1: confirmar"
+            DrawGameTextIn(UsingArcade() ? "Alavanca: navegar  ·  Botão 1: confirmar"
                            : InputHint("", "Direcional: navegar  ·  [Cruz]: confirmar"),
                            (Rectangle){16, GetScreenHeight()-79, 300, 30},
                            18, buttonText, GAME_TEXT_BODY);
-        DrawMainMenuShortcut("Capela Invertida", TestInvertedChapelButtonBounds());
-        DrawMainMenuShortcut("Capela", TestChapelButtonBounds());
-        DrawMainMenuShortcut("Teste", TestButtonBounds());
         return;
     }
     if (m->page==1) {

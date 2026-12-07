@@ -1,5 +1,11 @@
 # Jogo PIF — continuidade entre computadores e chats
 
+## Menu e entrada do arcade (07/12/2026)
+
+- O menu principal tem Iniciar, Continuar, Configurações, Créditos e Sair. Os atalhos de prática da Vila e das duas Capelas, o atalho visual de Ferramentas e a tela de configuração do arcade foram retirados. F1 continua disponível para abrir as ferramentas.
+- Os encoders USB usam o mapeamento automático. O jogo ignora perfis antigos de arcade e não grava perfis novos.
+- A build Release em `out/review/JogoPiF.exe` passou nos quatro testes selecionados de áudio, inimigos, encontro da Clareira e fluxo de campanha. A simulação do encoder USB conferiu botões, alavanca, Start e reconexão. O painel físico segue pendente de teste.
+
 ## Ajuste geral de dificuldade (07/12/2026)
 
 - **Implementado:** ondas da Clareira reduzidas de 34/40 para 26/30 inimigos; Cemitério de 42/46 para 32/36; Terra dos Ossos de 46/48 para 36/40. A velocidade dos inimigos comuns usa fator 1,25 em vez de 1,38. Vida-base do Guardião: 2200 → 1900; Coveiro: 2600 → 2250; Cérbero: 2800 → 2400; Igris: 3000 → 2550. As faixas de pontuação das questões de lógica mais avançadas foram estreitadas, e o selo final passou de 10–12 para 9–10. A progressão entre mapas e os tipos de questão continuam os mesmos.
@@ -12,7 +18,7 @@
 - **Validação:** as dicas foram conferidas contra os tipos de questão em `src/encounter.c`, os símbolos em `src/logica.h` e o gerador de equivalência em `src/logica.c`. Prévia raster local não foi gerada por falta de renderizador SVG disponível no ambiente.
 - **Pendente:** conferir a leitura visual no dispositivo de exibição escolhido e definir, se desejado, onde a peça será mostrada.
 
-## Controles do arcade (25/11/2026)
+## Controles do arcade na build do evento anterior (25/11/2026)
 
 - Encoders USB genéricos usam mapeamento automático no Windows. Eixos X/Y e direcional movem e miram, botão 1 confirma e ataca, botão 2 volta e esquiva, botão 3 interage, botão 4 ou portas 9 e 10 pausam, e botão 5 é extra. As setas também movem na partida para painéis que emulam teclado.
 - **Configurar arcade** é selecionável com a alavanca na lista principal. Para encoders genéricos no modo automático, qualquer botão físico abre a configuração quando essa opção está destacada. A calibração aceita teclas, botões USB, eixos e direcionais. Start pula o botão extra. O perfil em `arcade_pif.cfg`, ao lado do executável, tem prioridade sobre o mapeamento automático.
