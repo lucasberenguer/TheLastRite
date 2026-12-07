@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600" viewBox="0 0 1600 600" role="img" aria-labelledby="title desc">
+  <title id="title">Jogo PIF — desvende a lógica, rompa o selo</title>
+  <desc id="desc">Banner com dicas para questões de verdadeiro ou falso e equivalência lógica.</desc>
+  <defs>
+    <radialGradient id="bg"><stop stop-color="#3a2142"/><stop offset=".62" stop-color="#1a1325"/><stop offset="1" stop-color="#090d18"/></radialGradient>
+    <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#f8df9b"/><stop offset=".52" stop-color="#d5a653"/><stop offset="1" stop-color="#80512d"/></linearGradient>
+    <linearGradient id="card" x2="0" y2="1"><stop stop-color="#38213f" stop-opacity=".94"/><stop offset="1" stop-color="#191523" stop-opacity=".96"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="12"/></filter>
+    <pattern id="grain" width="72" height="72" patternUnits="userSpaceOnUse"><circle cx="9" cy="14" r="1" fill="#dfb97c" opacity=".17"/><circle cx="61" cy="48" r="1.3" fill="#e3d1b5" opacity=".12"/><circle cx="35" cy="65" r=".8" fill="#fff" opacity=".1"/></pattern>
+  </defs>
+  <rect width="1600" height="600" fill="url(#bg)"/>
+  <rect width="1600" height="600" fill="url(#grain)"/>
+  <circle cx="800" cy="105" r="95" fill="#b36ac4" opacity=".13" filter="url(#glow)"/>
+  <circle cx="800" cy="105" r="68" fill="none" stroke="#a876b6" stroke-width="2" opacity=".45"/>
+  <circle cx="800" cy="105" r="54" fill="none" stroke="#d3aa62" stroke-width="1" opacity=".5"/>
+  <path d="M800 45 813 88 856 100 813 113 800 155 787 113 744 100 787 88Z" fill="none" stroke="url(#gold)" stroke-width="2" opacity=".5"/>
+  <rect x="21" y="21" width="1558" height="558" rx="14" fill="none" stroke="#7d5439" stroke-width="2"/>
+  <rect x="30" y="30" width="1540" height="540" rx="9" fill="none" stroke="#d6ab65" stroke-width="1" opacity=".55"/>
+  <path d="M90 180H620M980 180h530" stroke="url(#gold)" opacity=".65"/>
+  <text x="800" y="72" text-anchor="middle" fill="#d5ad72" font-family="Georgia,serif" font-size="22" letter-spacing="8">JOGO PIF · GUIA DOS SELOS</text>
+  <text x="800" y="145" text-anchor="middle" fill="url(#gold)" font-family="Georgia,serif" font-size="57" font-weight="bold">DESVENDE A LÓGICA</text>
+  <text x="800" y="197" text-anchor="middle" fill="#f0d9b2" font-family="Georgia,serif" font-size="37" font-style="italic">Rompa o selo.</text>
+  <g font-family="Arial,Helvetica,sans-serif">
+    <rect x="82" y="239" width="690" height="252" rx="16" fill="url(#card)" stroke="#9c6b50" stroke-width="2"/>
+    <rect x="828" y="239" width="690" height="252" rx="16" fill="url(#card)" stroke="#9c6b50" stroke-width="2"/>
+    <circle cx="139" cy="294" r="29" fill="#5e315f" stroke="#d7a75d" stroke-width="2"/>
+    <text x="139" y="303" text-anchor="middle" fill="#f6dfb2" font-size="27" font-weight="bold">1</text>
+    <circle cx="885" cy="294" r="29" fill="#5e315f" stroke="#d7a75d" stroke-width="2"/>
+    <text x="885" y="303" text-anchor="middle" fill="#f6dfb2" font-size="27" font-weight="bold">2</text>
+    <text x="183" y="302" fill="#efc980" font-size="28" font-weight="bold">VERDADEIRO OU FALSO</text>
+    <text x="929" y="302" fill="#efc980" font-size="28" font-weight="bold">EXPRESSÕES EQUIVALENTES</text>
+    <text x="116" y="354" fill="#f1e7dc" font-size="25">Leia cada símbolo antes de decidir:</text>
+    <text x="116" y="391" fill="#f1e7dc" font-size="25"><tspan fill="#e7b66a" font-weight="bold">¬</tspan> inverte, <tspan fill="#e7b66a" font-weight="bold">∧</tspan> exige os dois,</text>
+    <text x="116" y="424" fill="#f1e7dc" font-size="25"><tspan fill="#e7b66a" font-weight="bold">∨</tspan> aceita um ou ambos.</text>
+    <text x="116" y="463" fill="#d7bddc" font-size="22">Resolva os parênteses de dentro para fora.</text>
+    <text x="862" y="354" fill="#f1e7dc" font-size="25">Teste a mesma combinação de V e F</text>
+    <text x="862" y="395" fill="#f1e7dc" font-size="25">nas opções. A correta mantém o resultado.</text>
+    <text x="862" y="451" fill="#d7bddc" font-size="22">Simplificar é encurtar sem mudar o sentido.</text>
+  </g>
+  <path d="M155 530h475m340 0h475" stroke="#a77d4b" opacity=".6"/>
+  <text x="800" y="538" text-anchor="middle" fill="#e4bb75" font-family="Georgia,serif" font-size="24" letter-spacing="2">PENSE ANTES DE SELAR</text>
+</svg>

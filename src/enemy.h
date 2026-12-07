@@ -2,7 +2,7 @@
 #define ENEMY_H
 #include "raylib.h"
 #define BONE_LORD_DEFEAT_DURATION 1.35f
-#define NON_BOSS_SPEED_SCALE 1.38f
+#define NON_BOSS_SPEED_SCALE 1.25f
 #include "clearing.h"
 #include "necromancer.h"
 

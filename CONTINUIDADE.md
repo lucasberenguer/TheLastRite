@@ -1,5 +1,17 @@
 # Jogo PIF — continuidade entre computadores e chats
 
+## Ajuste geral de dificuldade (07/12/2026)
+
+- **Implementado:** ondas da Clareira reduzidas de 34/40 para 26/30 inimigos; Cemitério de 42/46 para 32/36; Terra dos Ossos de 46/48 para 36/40. A velocidade dos inimigos comuns usa fator 1,25 em vez de 1,38. Vida-base do Guardião: 2200 → 1900; Coveiro: 2600 → 2250; Cérbero: 2800 → 2400; Igris: 3000 → 2550. As faixas de pontuação das questões de lógica mais avançadas foram estreitadas, e o selo final passou de 10–12 para 9–10. A progressão entre mapas e os tipos de questão continuam os mesmos.
+- **Validação:** executável recompilado em `out/review/JogoPiF.exe`; `logica`, `enemy_audit` e `clearing_encounter` passaram. A última correção reposicionou a segunda Carapaça Óssea na onda reduzida e passou na auditoria de inimigos; o teste de encontro havia passado antes dessa correção pontual. `git diff --check` passou.
+- **Pendente:** conferir a sensação de dificuldade numa partida completa, especialmente no controle arcade.
+
+## Banner de dicas de lógica (25/11/2026)
+
+- **Implementado:** `design/banner_logica_pif.svg`, banner vetorial de 1600 × 600 com o slogan “Desvende a lógica. Rompa o selo.” e dicas para verdadeiro ou falso e expressões equivalentes. A paleta escura, violeta e dourada acompanha a tela dos rituais. É uma peça para exibição externa; ainda não foi incorporada à interface do jogo.
+- **Validação:** as dicas foram conferidas contra os tipos de questão em `src/encounter.c`, os símbolos em `src/logica.h` e o gerador de equivalência em `src/logica.c`. Prévia raster local não foi gerada por falta de renderizador SVG disponível no ambiente.
+- **Pendente:** conferir a leitura visual no dispositivo de exibição escolhido e definir, se desejado, onde a peça será mostrada.
+
 ## Controles do arcade (25/11/2026)
 
 - Encoders USB genéricos usam mapeamento automático no Windows. Eixos X/Y e direcional movem e miram, botão 1 confirma e ataca, botão 2 volta e esquiva, botão 3 interage, botão 4 ou portas 9 e 10 pausam, e botão 5 é extra. As setas também movem na partida para painéis que emulam teclado.

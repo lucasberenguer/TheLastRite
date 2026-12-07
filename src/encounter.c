@@ -118,11 +118,11 @@ static const char boneLordName[] = "Rasga-Ossos";
    Terra dos Ossos V/F e Portão da Última Sentença V/F). Mapas 3, 4 e 5 não possuem linha. */
 static const EncounterSealDifficultyRow sealDifficultyTable[MAX_CAMPAIGN_MAPS] = {
     [0] = { .map = 0, .hasSpecialVF = true,  .specialMin = 2, .specialMax = 3, .hasBossMC = true, .bossMin = 4,  .bossMax = 5  },
-    [1] = { .map = 1, .hasSpecialVF = true,  .specialMin = 3, .specialMax = 4, .hasBossMC = true, .bossMin = 5,  .bossMax = 6  },
-    [2] = { .map = 2, .hasSpecialVF = true,  .specialMin = 4, .specialMax = 5, .hasBossMC = true, .bossMin = 6,  .bossMax = 7  },
-    [6] = { .map = 6, .hasSpecialVF = true,  .specialMin = 5, .specialMax = 6, .hasBossMC = true, .bossMin = 7,  .bossMax = 8  },
-    [7] = { .map = 7, .hasSpecialVF = true,  .specialMin = 5, .specialMax = 6, .hasBossMC = true, .bossMin = 8,  .bossMax = 9  },
-    [8] = { .map = 8, .hasSpecialVF = false, .specialMin = 0, .specialMax = 0, .hasBossMC = true, .bossMin = 10, .bossMax = 12 },
+    [1] = { .map = 1, .hasSpecialVF = true,  .specialMin = 3, .specialMax = 3, .hasBossMC = true, .bossMin = 5,  .bossMax = 5  },
+    [2] = { .map = 2, .hasSpecialVF = true,  .specialMin = 4, .specialMax = 4, .hasBossMC = true, .bossMin = 6,  .bossMax = 6  },
+    [6] = { .map = 6, .hasSpecialVF = true,  .specialMin = 5, .specialMax = 5, .hasBossMC = true, .bossMin = 7,  .bossMax = 7  },
+    [7] = { .map = 7, .hasSpecialVF = true,  .specialMin = 5, .specialMax = 5, .hasBossMC = true, .bossMin = 8,  .bossMax = 8  },
+    [8] = { .map = 8, .hasSpecialVF = false, .specialMin = 0, .specialMax = 0, .hasBossMC = true, .bossMin = 9, .bossMax = 10 },
 };
 
 int EncounterSealTableCount(void) {

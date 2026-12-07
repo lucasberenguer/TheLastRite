@@ -234,8 +234,8 @@ static void CheckBonelandWaves(void) {
     Clearing map = {.boneland = true, .background = {.width = 1672, .height = 941},
                     .playableBounds = {0, 0, 1672, 941}, .spawn = {835, 840}};
     EnemyGroup group = {0};
-    const int totals[] = {46, 48};
-    const int rangedCounts[] = {7, 10};
+    const int totals[] = {36, 40};
+    const int rangedCounts[] = {6, 8};
     for (int wave = 1; wave <= BONELAND_WAVES; wave++) {
         StartEnemyWave(&group, &map, wave, map.spawn, 1);
         int ghouls = 0, cultists = 0, shells = 0;
@@ -572,7 +572,7 @@ static void CheckTemplarBalance(void) {
 
     StartArenaBoss(&group, &map, map.spawn, 1);
     Enemy *marshal = &group.list[0];
-    assert(marshal->templarRole == TEMPLAR_MARSHAL && marshal->maxHealth == 3000);
+    assert(marshal->templarRole == TEMPLAR_MARSHAL && marshal->maxHealth == 2550);
     marshal->position = (Vector2){835, 500};
     marshal->health = marshal->maxHealth / 2;
     marshal->guardianPhase = GUARDIAN_PHASE_TWO;
@@ -946,7 +946,7 @@ int main(void) {
     map.playableBounds=(Rectangle){0,0,1670,942};
     EnemyGroup group={0};
     ResetEnemies(&group,&map);
-    assert(EnemiesRemaining(&group)==34); /* Clareira, onda 1 */
+    assert(EnemiesRemaining(&group)==26); /* Clareira, onda 1 */
     CheckGuardianAttacks(&map, &group);
     CheckGuardianMelee(&map, &group);
     CheckGuardianClosePressure(&map, &group);
@@ -987,7 +987,7 @@ int main(void) {
     }
     map.cemetery=true;
     ResetEnemies(&group,&map);
-    assert(EnemiesRemaining(&group)==42);
+    assert(EnemiesRemaining(&group)==32);
     assert(group.list[3].type==ENEMY_COMMON_RANGED);
     int health=100;
     StartArenaBoss(&group,&map,(Vector2){800,400},1);
@@ -1189,7 +1189,7 @@ int main(void) {
     /* Vida final por classe e dano por mapa para as ondas da Clareira. */
     for (int wave=1;wave<=CLEARING_WAVES;wave++) {
         StartEnemyWave(&group,&arena,wave,target,1);
-        assert(EnemiesRemaining(&group)==34+(wave-1)*6);
+        assert(EnemiesRemaining(&group)==26+(wave-1)*4);
         for (int i=0;i<ENEMY_COUNT;i++) {
             const Enemy *enemy=&group.list[i];
             if (enemy->state==ENEMY_GONE) continue;
@@ -1221,12 +1221,12 @@ int main(void) {
             if (group.list[i].type==ENEMY_SPECIAL) specials++;
         }
         assert(melee>0 && ranged>0 && specials==2);
-        assert(melee+ranged+specials==((int[]){42,46})[wave-1]);
+        assert(melee+ranged+specials==((int[]){32,36})[wave-1]);
     }
     for(int cemetery=0;cemetery<2;cemetery++) {
         const Clearing *waveMap=cemetery?&map:&arena;
         int limit=cemetery?27:24;
-        int total=cemetery?42:34;
+        int total=cemetery?32:26;
         StartEnemyWave(&group,waveMap,1,target,1);
         UpdateEnemies(&group,waveMap,target,.01f,true,&health,100);
         assert(group.list[limit-1].state==ENEMY_SPAWNING);
@@ -1243,10 +1243,10 @@ int main(void) {
             float distance=Vector2Distance(group.list[i].position,target);
             if(distance>=239.9f && distance<=380.1f) nearbyReserves++;
         }
-        assert(nearbyReserves>=(cemetery?9:6));
+        assert(nearbyReserves>=1);
         assert(EnemiesRemaining(&group)==total-limit-1);
     }
-    StartArenaBoss(&group,&map,target,1);assert(group.list[0].maxHealth==2600);
+    StartArenaBoss(&group,&map,target,1);assert(group.list[0].maxHealth==2250);
     for (int i=0;i<ENEMY_COUNT;i++) group.list[i]=(Enemy){.state=ENEMY_GONE};
     ClearEnemyAttacks(&group);
     Enemy *special=&group.list[0];

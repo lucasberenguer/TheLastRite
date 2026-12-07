@@ -731,7 +731,7 @@ static void CheckDevTools(Encounter *e, EnemyGroup *enemies, Clearing *map) {
             assert(StartDevEncounter(&tools,DEV_STAGE,e,enemies,map,&player,&health));
             assert(e->practice && e->progress.map==area && e->progress.stage==wave);
             assert(e->progress.weapon==2 && e->progress.weaponLevel[2]==3);
-            assert(health==100 && EnemiesRemaining(enemies)==(area==CLEARING_MAP ? 34+(wave-1)*6 : ((int[]){42,46})[wave-1]));
+            assert(health==100 && EnemiesRemaining(enemies)==(area==CLEARING_MAP ? 26+(wave-1)*4 : ((int[]){32,36})[wave-1]));
             assert(!IsMapActorBlocked(map,player));
             assert(e->presentation.areaEntry && EncounterPaused(e));
             UpdateStagePresentation(&e->presentation,e->presentation.remaining);
@@ -808,7 +808,7 @@ static void CheckDevTools(Encounter *e, EnemyGroup *enemies, Clearing *map) {
     tools.map = BONELAND_MAP;
     tools.wave = 1;
     assert(StartDevEncounter(&tools, DEV_STAGE, e, enemies, map, &player, &health));
-    assert(e->practice && map->boneland && enemies->boneland && EnemiesRemaining(enemies) == 46);
+    assert(e->practice && map->boneland && enemies->boneland && EnemiesRemaining(enemies) == 36);
     assert(e->presentation.areaEntry && e->presentation.waveTotal == 3 && EncounterPaused(e));
     assert(strcmp(e->presentation.mapName, "Terra dos Ossos") == 0);
     UpdateStagePresentation(&e->presentation, .8f);
@@ -912,9 +912,9 @@ static void CheckSealDifficultyTableAndGlyphFallback(Encounter *e, EnemyGroup *e
             /* Mapa sem linha usa a linha de ID menor mais próxima (mapa 2) sem falhar */
             int fbMin = 0, fbMax = 0;
             assert(!EncounterSealRange(m, true, &fbMin, &fbMax));
-            assert(fbMin == 6 && fbMax == 7);
+            assert(fbMin == 6 && fbMax == 6);
             assert(!EncounterSealRange(m, false, &fbMin, &fbMax));
-            assert(fbMin == 4 && fbMax == 5);
+            assert(fbMin == 4 && fbMax == 4);
             continue;
         }
         assert(row != NULL && row->map == m);
@@ -1057,7 +1057,7 @@ int main(void) {
     Capture("audit/clearing_special_directions.png",&encounter,&meleePreview,&clearing,player);
     for (int wave=1;wave<=CLEARING_WAVES;wave++) {
         assert(encounter.progress.stage==wave);
-        assert(EnemiesRemaining(&enemies)==34+(wave-1)*6);
+        assert(EnemiesRemaining(&enemies)==26+(wave-1)*4);
         Enemy target = enemies.list[1];
         assert(target.type == ENEMY_COMMON_MELEE);
         Encounter katana = {.progress=NewRunProgress(2)};
@@ -1339,7 +1339,7 @@ int main(void) {
     Capture("audit/cemetery_collision_updated.png",&encounter,&enemies,&clearing,player);
     for (int wave=1;wave<=CEMETERY_WAVES;wave++) {
         assert(encounter.progress.stage==wave);
-        assert(EnemiesRemaining(&enemies)==((int[]){42,46})[wave-1]);
+        assert(EnemiesRemaining(&enemies)==((int[]){32,36})[wave-1]);
         UpdateStagePresentation(&encounter.presentation,10);
         for(int batch=0;batch<5 && EnemiesRemaining(&enemies)>0;batch++) {
             for (int i=0;i<ENEMY_COUNT;i++) {
@@ -1373,7 +1373,7 @@ int main(void) {
     assert(!EncounterBossVisible(&encounter,&enemies));
     CompleteGuardianIntro(&encounter,true);
     assert(!EncounterPaused(&encounter));
-    assert(EncounterBossVisible(&encounter,&enemies) && enemies.list[0].health==2600);
+    assert(EncounterBossVisible(&encounter,&enemies) && enemies.list[0].health==2250);
     Capture("audit/cemetery_boss_hud.png",&encounter,&enemies,&clearing,player);
     enemies.list[0].state=ENEMY_IDLE;
     DamageEnemy(&enemies.list[0],enemies.list[0].health);
@@ -1436,12 +1436,12 @@ int main(void) {
     RunProgress boneProgress = NewRunProgress(0);
     int boneHealth = boneProgress.health;
     BeginEncounter(&boneEncounter, &enemies, &bones, boneProgress, bones.spawn);
-    assert(boneEncounter.progress.map == BONELAND_MAP && EnemiesRemaining(&enemies) == 46);
+    assert(boneEncounter.progress.map == BONELAND_MAP && EnemiesRemaining(&enemies) == 36);
     boneEncounter.practice = true;
     boneEncounter.phase = ENCOUNTER_REWARD;
     boneEncounter.rewardCount = 1;
     assert(ChooseEncounterReward(&boneEncounter, &enemies, &bones, bones.spawn, &boneHealth, 0));
-    assert(boneEncounter.progress.stage == 2 && EnemiesRemaining(&enemies) == 48);
+    assert(boneEncounter.progress.stage == 2 && EnemiesRemaining(&enemies) == 40);
     boneEncounter.phase = ENCOUNTER_REWARD;
     boneEncounter.rewardCount = 1;
     assert(ChooseEncounterReward(&boneEncounter, &enemies, &bones, bones.spawn, &boneHealth, 0));

@@ -28,8 +28,8 @@
 #define RANGED_MIN_DISTANCE 170.0f
 #define RANGED_MAX_DISTANCE 300.0f
 #define RANGED_SHOT_SPEED 365.0f
-#define ARENA_BOSS_BASE_HEALTH 2200
-#define CEMETERY_BOSS_HEALTH_BONUS 400
+#define ARENA_BOSS_BASE_HEALTH 1900
+#define CEMETERY_BOSS_HEALTH_BONUS 350
 #define ENEMY_DEFEAT_DURATION .85f
 #define GUARDIAN_DEFEAT_FRAMES 8
 #define GUARDIAN_SPAWN_DURATION 3.0f
@@ -771,7 +771,7 @@ static void StartBonelandWave(EnemyGroup *group, const Clearing *map, int wave, 
     static const struct {
         int total, cultists;
     } waves[BONELAND_WAVES] = {
-        {46, 7}, {48, 10}
+        {36, 6}, {40, 8}
     };
     int index = (int)Clamp((float)wave, 1, sizeof(waves) / sizeof(waves[0])) - 1;
     int total = waves[index].total;
@@ -780,7 +780,7 @@ static void StartBonelandWave(EnemyGroup *group, const Clearing *map, int wave, 
         group->list[i] = (Enemy){.state = ENEMY_GONE};
         if (i >= total) continue;
         bool cultist = (i + 1) * cultists / total > i * cultists / total;
-        bool shell = !cultist && (i == 12 || (index == 1 && i == 24));
+        bool shell = !cultist && (i == 12 || (index == 1 && i == 23));
         int health = SwarmEnemyHealth(shell ? 145 : cultist ? 36 : 40);
         bool deploy=i<BONELAND_ACTIVE_LIMIT;
         group->list[i] = (Enemy){
@@ -863,8 +863,8 @@ void StartEnemyWave(EnemyGroup *group, const Clearing *clearing, int wave,
         return;
     }
     bool clearingWave = ClearingMapId(clearing) == CLEARING_MAP;
-    static const int clearingCounts[CLEARING_WAVES] = {34,40};
-    static const int cemeteryCounts[CEMETERY_WAVES] = {42,46};
+    static const int clearingCounts[CLEARING_WAVES] = {26,30};
+    static const int cemeteryCounts[CEMETERY_WAVES] = {32,36};
     int total = clearing->cemetery ? cemeteryCounts[(int)Clamp(wave,1,CEMETERY_WAVES)-1] :
         clearingWave ? clearingCounts[(int)Clamp(wave,1,CLEARING_WAVES)-1] : 7 + (wave - 1) * 4;
     bool staggered=clearingWave || clearing->cemetery;
@@ -919,7 +919,7 @@ void StartArenaBoss(EnemyGroup *group, const Clearing *clearing, Vector2 player,
     for (int i=0; i<ENEMY_COUNT; i++) group->list[i] = (Enemy){.state = ENEMY_GONE};
     Enemy *boss = &group->list[0];
     if (clearing->necromancerArena) { StartNecromancer(group,power); return; }
-    int baseHealth = clearing->templarField ? 3000 : clearing->boneland ? 2800
+    int baseHealth = clearing->templarField ? 2550 : clearing->boneland ? 2400
         : clearing->village ? 20 : ARENA_BOSS_BASE_HEALTH;
     Vector2 bossPos = clearing->templarField ? (Vector2){835, 290} : clearing->village
         ? (Vector2){clearing->background.width * 0.62f, clearing->background.height * 0.54f}
