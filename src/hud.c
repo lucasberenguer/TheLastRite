@@ -1,5 +1,6 @@
 #include "game_text.h"
 #include "hud.h"
+#include "raymath.h"
 #include "speedrun.h"
 #include <math.h>
 
@@ -187,6 +188,80 @@ void DrawHud(const Hud *hud, int health, int maxHealth,
     SpeedrunFormat(timeLabel,sizeof(timeLabel),runSeconds);
     DrawCenteredLabel(timeLabel,x + 945.0f*scale,
                       y + HUD_HEIGHT*scale + 3.0f, fmaxf(16.0f,fontSize));
+}
+
+void DrawCombatStats(const char *weaponName, int level, const char *attackLabel, int weaponDamage,
+                     const char *extraLabel, int extraDamage, int maxHealth, float speed, float multiplier) {
+    const Color gold = {248, 208, 147, 255};
+    const int x = 16, y = 14, width = 204;
+    int height = extraLabel ? 112 : 94;
+    DrawRectangle(x, y, width, height, (Color){22, 16, 28, 224});
+    DrawRectangleLines(x, y, width, height, (Color){133, 92, 70, 255});
+    DrawGameText(TextFormat("%s  ·  Nv. %d", weaponName, level), x+10, y+7, 20, gold);
+    DrawGameText(TextFormat("%d %s", weaponDamage, attackLabel), x+10, y+31, 17, RAYWHITE);
+    int row = y+50;
+    if (extraLabel) {
+        DrawGameText(TextFormat("%d %s", extraDamage, extraLabel), x+10, row, 17, RAYWHITE);
+        row += 18;
+    }
+    DrawGameText(TextFormat("PV máx. %d  ·  Vel. %.0f", maxHealth, speed), x+10, row, 16, RAYWHITE);
+    DrawGameText(TextFormat("Multiplicador de dano %.2fx", multiplier), x+10, row+18, 16, RAYWHITE);
+}
+
+void DrawDamageDealt(Vector2 center, float radius, int damage, float labelTime, float flashTime) {
+    if (labelTime <= 0) return;
+    if (flashTime > 0) {
+        const Color glow = {255, 234, 177, 255};
+        DrawCircleGradient((int)center.x, (int)center.y, Clamp(radius, 14, 44),
+                           Fade(glow, flashTime/.14f*.73f), Fade(glow, 0));
+    }
+    const char *text = TextFormat("%d", damage);
+    int size = 22;
+    int x = (int)(center.x - MeasureGameText(text, size)*.5f);
+    int y = (int)(center.y - Clamp(radius, 14, 44) - size - 11*(1-labelTime/.75f));
+    float alpha = Clamp(labelTime/.24f, 0, 1);
+    DrawGameText(text, x-1, y, size, Fade(BLACK, alpha));
+    DrawGameText(text, x+1, y+2, size, Fade(BLACK, alpha));
+    DrawGameText(text, x, y, size, Fade((Color){255, 224, 151, 255}, alpha));
+}
+
+void DrawDamageReceived(Camera2D camera, Vector2 player, Vector2 source, float remaining) {
+    if (remaining <= 0) return;
+    float width = GetScreenWidth(), height = GetScreenHeight();
+    float band = fminf(65, height*.12f);
+    float pulse = Clamp(remaining/.40f, 0, 1);
+    Color red = Fade((Color){206, 31, 42, 255}, .68f*pulse);
+    DrawRectangleGradientEx((Rectangle){0, 0, width, band}, red, BLANK, BLANK, red);
+    DrawRectangleGradientEx((Rectangle){0, height-band, width, band}, BLANK, red, red, BLANK);
+    DrawRectangleGradientEx((Rectangle){0, 0, band, height}, red, red, BLANK, BLANK);
+    DrawRectangleGradientEx((Rectangle){width-band, 0, band, height}, BLANK, BLANK, red, red);
+
+    Vector2 goal = GetWorldToScreen2D(source, camera);
+    if (goal.x >= 0 && goal.x <= width && goal.y >= 0 && goal.y <= height) return;
+    const float margin = 29;
+    Vector2 start = GetWorldToScreen2D(player, camera);
+    start.x = Clamp(start.x, margin, width-margin);
+    start.y = Clamp(start.y, margin, height-margin);
+    Vector2 dir = Vector2Normalize(Vector2Subtract(goal, start));
+    float edgeX = fabsf(dir.x) < .001f ? INFINITY :
+        ((dir.x > 0 ? width-margin : margin)-start.x)/dir.x;
+    float edgeY = fabsf(dir.y) < .001f ? INFINITY :
+        ((dir.y > 0 ? height-margin : margin)-start.y)/dir.y;
+    Vector2 tip = Vector2Add(start, Vector2Scale(dir, fminf(edgeX, edgeY)));
+    // Nos cantos, mantenha a seta junto à borda e fora dos painéis do jogador.
+    if (tip.x < 240 && tip.y < 145) tip = (Vector2){margin, 145};
+    float hudWidth = fminf(650, width*.38f);
+    float hudBottom = 32 + hudWidth*HUD_HEIGHT/HUD_WIDTH;
+    if (tip.x > width-hudWidth-36 && tip.y < hudBottom)
+        tip = (Vector2){width-margin, hudBottom};
+    Vector2 base = Vector2Subtract(tip, Vector2Scale(dir, 19));
+    Vector2 side = Vector2Scale((Vector2){-dir.y, dir.x}, 9);
+    float opacity = Clamp(remaining/.16f, 0, 1);
+    DrawTriangle(Vector2Add(tip, Vector2Scale(dir, 4)),
+                 Vector2Subtract(base, Vector2Scale(side, 1.35f)),
+                 Vector2Add(base, Vector2Scale(side, 1.35f)), Fade(BLACK, opacity));
+    DrawTriangle(tip, Vector2Subtract(base, side), Vector2Add(base, side),
+                 Fade((Color){255, 110, 113, 255}, opacity));
 }
 
 void UnloadHud(Hud *hud) {

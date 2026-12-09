@@ -108,21 +108,21 @@ static int Facing(Vector2 direction) {
     return direction.y<0?1:0;
 }
 
-static void Hurt(EnemyGroup *g,const Enemy *boss,bool dodging,int *health,float damage) {
+static void Hurt(EnemyGroup *g,const Enemy *boss,bool dodging,int *health,float damage,Vector2 source) {
     if (dodging || g->practiceInvincible || g->playerHitCooldown>0 || *health<=0) return;
     int amount=(int)(damage*boss->power);
-    *health=amount<*health ? *health-amount : 0;
+    ApplyPlayerHealthLoss(g,health,amount<*health ? *health-amount : 0,source);
     g->playerHitCooldown=.27f;
 }
 
-static void HurtAtRange(EnemyGroup *g,const Enemy *boss,bool dodging,int *health,int damage) {
-    Hurt(g,boss,dodging,health,damage*.90f);
+static void HurtAtRange(EnemyGroup *g,const Enemy *boss,bool dodging,int *health,int damage,Vector2 source) {
+    Hurt(g,boss,dodging,health,damage*.90f,source);
 }
 
 static void Shot(EnemyGroup *g,Vector2 origin,Vector2 direction,float speed,int damage,bool sword) {
     for(int i=0;i<NECROMANCER_SHOTS;i++) if (g->necromancer.shots[i].life<=0) {
         EmitSfx(sword ? SFX_SPECTRAL_SWORD : SFX_MAGIC,origin,1,sword ? 1.16f : .89f);
-        g->necromancer.shots[i]=(NecromancerShot){origin,Vector2Scale(direction,speed),2.7f,damage,sword};
+        g->necromancer.shots[i]=(NecromancerShot){origin,Vector2Scale(direction,speed),2.7f,damage,sword,origin};
         return;
     }
 }
@@ -193,7 +193,7 @@ static void Sweep(EnemyGroup *g,const Clearing *map,const Enemy *boss,Vector2 pl
     float distance=Vector2Length(delta);
     if (distance<=reach && Vector2DotProduct(delta,boss->attackDirection)>=distance*dot &&
         MapHasClearPath(map,boss->position,player))
-        Hurt(g,boss,dodging,health,damage);
+        Hurt(g,boss,dodging,health,damage,boss->position);
 }
 
 static bool ActiveSkill(const Enemy *boss,int skill) {
@@ -321,7 +321,7 @@ static void UpdateSkill(EnemyGroup *g,const Clearing *map,Enemy *boss,Vector2 pl
            !dodging && !g->practiceInvincible && g->playerHitCooldown<=0 &&
            MapHasClearPath(map,boss->position,player)) {
             boss->attackConnected=true;
-            HurtAtRange(g,boss,false,health,damage);
+            HurtAtRange(g,boss,false,health,damage,boss->position);
         }
     } else if(skill==CHAINS) {
         if(Crossed(before,t,windup)) EmitSfx(SFX_CHAINS,boss->position,1,1);
@@ -349,7 +349,7 @@ static void UpdateSkill(EnemyGroup *g,const Clearing *map,Enemy *boss,Vector2 pl
                 wraith->stateTime=0;
                 boss->attackConnected=true;
                 if(Vector2Distance(player,fight->marks[0])<=corpseRadius)
-                    HurtAtRange(g,boss,dodging,health,damage);
+                    HurtAtRange(g,boss,dodging,health,damage,fight->marks[0]);
             }
         }
     } else if (skill==SEPULCHER) {
@@ -360,7 +360,7 @@ static void UpdateSkill(EnemyGroup *g,const Clearing *map,Enemy *boss,Vector2 pl
     } else if (skill==CIRCLES) {
         for(int i=0;i<3;i++) if(Crossed(before,t,windup+i*circleCadence)) {
             EmitSfx(SFX_AREA,fight->marks[i],1,.87f+i*.07f);
-            if (Vector2Distance(player,fight->marks[i])<=93) HurtAtRange(g,boss,dodging,health,damage);
+            if (Vector2Distance(player,fight->marks[i])<=93) HurtAtRange(g,boss,dodging,health,damage,fight->marks[i]);
         }
     } else if (skill==STAFF && Crossed(before,t,windup)) {
         SummonWraiths(g,map,player);
@@ -391,7 +391,7 @@ static void UpdateSkill(EnemyGroup *g,const Clearing *map,Enemy *boss,Vector2 pl
             float ring=radius*age/runeTravel;
             float oldRing=radius*fmaxf(0,age-dt)/runeTravel;
             if (distance>=oldRing-14 && distance<=ring+14)
-                HurtAtRange(g,boss,dodging,health,damage);
+                HurtAtRange(g,boss,dodging,health,damage,boss->position);
         }
     } else if (skill==BLADE) {
         for(int i=0;i<3;i++) {
@@ -417,14 +417,14 @@ static void UpdateSkill(EnemyGroup *g,const Clearing *map,Enemy *boss,Vector2 pl
             Vector2 nearest=Vector2Add(origin,Vector2Scale(travel,along));
             if(!boss->attackConnected && !dodging && Vector2Distance(player,nearest)<72 && MapHasClearPath(map,nearest,player)) {
                 boss->attackConnected=true;
-                Hurt(g,boss,dodging,health,damage);
+                Hurt(g,boss,dodging,health,damage,boss->position);
             }
         }
     }
     if(skill==FLIGHT && Crossed(before,t,flightImpact) &&
        !boss->attackConnected && Vector2Distance(player,boss->position)<=flightRadius &&
        MapHasClearPath(map,boss->position,player))
-        Hurt(g,boss,dodging,health,78);
+        Hurt(g,boss,dodging,health,78,boss->position);
 
     if(t>=skills[skill].duration || (skill==CHAINS && !boss->attackConnected && t>=1.32f)) {
         boss->state=ENEMY_IDLE;
@@ -529,7 +529,7 @@ void UpdateNecromancer(EnemyGroup *g,const Clearing *map,Vector2 player,float dt
             } else if(Vector2Distance(shot->position,player)<=28) {
                 EmitSfx(SFX_PROJECTILE_HIT,shot->position,1,.83f);
                 shot->life=0;
-                HurtAtRange(g,boss,dodging,health,shot->damage);
+                HurtAtRange(g,boss,dodging,health,shot->damage,shot->origin);
             }
         }
     }

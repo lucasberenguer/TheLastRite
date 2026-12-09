@@ -53,6 +53,7 @@ typedef struct EnemyProjectile {
     float remaining;
     int damage;
     bool boneShot, umbraSpear;
+    Vector2 origin;
 } EnemyProjectile;
 
 typedef struct EnemyImpact { Vector2 position; float remaining; Vector2 direction; } EnemyImpact;
@@ -91,6 +92,8 @@ typedef struct Enemy {
     EnemyState state;
     int facing;
     int lastKatanaSwing;
+    int displayedDamage;
+    float damageLabelTime, damageFlashTime;
     float stateTime;
     float attackCooldown;
     float bibleHitCooldown;
@@ -149,6 +152,8 @@ typedef struct EnemyGroup {
     EnemyProjectile projectiles[ENEMY_PROJECTILE_COUNT];
     EnemyRoot rootAttacks[ENEMY_ROOT_COUNT];
     float playerHitCooldown;
+    Vector2 playerHitSource;
+    float playerHitFlashTime;
     bool boneland;
     bool practiceInvincible;
     bool cemetery;
@@ -167,6 +172,8 @@ typedef struct EnemyGroup {
     CemeteryProjectile cemeteryProjectiles[CEMETERY_PROJECTILE_COUNT];
     int loadedMap;
 } EnemyGroup;
+
+void ApplyPlayerHealthLoss(EnemyGroup *group, int *health, int remaining, Vector2 source);
 
 bool InitEnemies(EnemyGroup *group);
 bool EnsureEnemyMapAssets(EnemyGroup *group, int mapId);

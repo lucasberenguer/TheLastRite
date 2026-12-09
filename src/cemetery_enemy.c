@@ -49,9 +49,9 @@
 #define CEM_SPECIAL_STOP_DISTANCE 32.0f
 #define CEM_SPECIAL_ATTACK_DURATION 1.04f
 
-static bool HitPlayer(EnemyGroup *group, bool dodging, int *health, int damage) {
+static bool HitPlayer(EnemyGroup *group, bool dodging, int *health, int damage, Vector2 source) {
     if (dodging || group->playerHitCooldown > 0 || *health <= 0) return false;
-    *health = (int)fmaxf(0, *health - damage);
+    ApplyPlayerHealthLoss(group, health, (int)fmaxf(0, *health - damage), source);
     group->playerHitCooldown = .65f;
     return true;
 }
@@ -116,7 +116,7 @@ static bool MoveShovel(CemeteryProjectile *shot, EnemyGroup *group, const Cleari
         shot->position = next;
         if (shot->phase != CEM_SHOVEL_RECALL && !shot->hitPlayer &&
             Vector2Distance(next,player) < COVEIRO_SHOVEL_RADIUS && MapHasClearPath(map,next,player) &&
-            HitPlayer(group,dodging,health,shot->damage)) {
+            HitPlayer(group,dodging,health,shot->damage,group->list[0].position)) {
             EmitSfx(SFX_PROJECTILE_HIT,next,1,.80f);
             shot->hitPlayer = true;
         }
@@ -247,7 +247,7 @@ static void UpdateCoveiroBuriedCharge(EnemyGroup *group, const Clearing *map, En
         Vector2 contact = Vector2Add(start,Vector2Scale(boss->attackDirection,along));
         if (traveled > .01f && !boss->attackConnected &&
             Vector2Distance(player,contact) <= COVEIRO_MARK_DASH_RADIUS && MapHasClearPath(map,contact,player))
-            boss->attackConnected = HitPlayer(group,dodging,health,(int)roundf(COVEIRO_CHARGE_DAMAGE*boss->power));
+            boss->attackConnected = HitPlayer(group,dodging,health,(int)roundf(COVEIRO_CHARGE_DAMAGE*boss->power),boss->position);
     }
     if (t >= COVEIRO_MARK_END) FinishCoveiroBuriedCharge(boss);
 }
@@ -272,7 +272,7 @@ void CemeteryUpdateBoss(EnemyGroup *group, const Clearing *map, Enemy *boss, Vec
                 if (distance <= COVEIRO_MELEE_RANGE &&
                     Vector2DotProduct(offset, boss->attackDirection) >= distance * .42f &&
                     MapHasClearPath(map, boss->position, player)) {
-                    HitPlayer(group, dodging, health, (int)roundf(COVEIRO_MELEE_DAMAGE * boss->power));
+                    HitPlayer(group, dodging, health, (int)roundf(COVEIRO_MELEE_DAMAGE * boss->power), boss->position);
                 }
             }
             if (t >= COVEIRO_MELEE_WINDUP && t < COVEIRO_MELEE_WINDUP + .16f)
@@ -302,7 +302,7 @@ void CemeteryUpdateBoss(EnemyGroup *group, const Clearing *map, Enemy *boss, Vec
                 }
             } else if (boss->bossAttack == COVEIRO_ROOTS && t < COVEIRO_ROOT_END &&
                        Vector2Distance(player, boss->attackTarget) < (phaseTwo ? 115 : 95)) {
-                boss->attackConnected = HitPlayer(group, dodging, health, (int)roundf(COVEIRO_ROOT_DAMAGE * boss->power));
+                boss->attackConnected = HitPlayer(group, dodging, health, (int)roundf(COVEIRO_ROOT_DAMAGE * boss->power), boss->attackTarget);
             }
         }
         if (boss->bossAttack==COVEIRO_ROOTS && phaseTwo && t>=COVEIRO_WINDUP && boss->attackBurst==0) {
@@ -332,7 +332,7 @@ void CemeteryUpdateBoss(EnemyGroup *group, const Clearing *map, Enemy *boss, Vec
             MoveEnemy(map, boss, Vector2Scale(boss->attackDirection, speed * dt));
             if (!boss->attackConnected && Vector2Distance(player, boss->position) < 58 &&
                 MapHasClearPath(map, boss->position, player))
-                boss->attackConnected = HitPlayer(group, dodging, health, (int)roundf(COVEIRO_CHARGE_DAMAGE * boss->power));
+                boss->attackConnected = HitPlayer(group, dodging, health, (int)roundf(COVEIRO_CHARGE_DAMAGE * boss->power), boss->position);
         }
         /* Follow-through has real movement, while the initial targeting stays locked. */
         if(boss->bossAttack!=COVEIRO_CHARGE && t>=COVEIRO_WINDUP && t<COVEIRO_WINDUP+.22f)
@@ -472,7 +472,7 @@ void CemeteryUpdateSpecial(EnemyGroup *group, const Clearing *map, Enemy *enemy,
             enemy->attackConnected = true;
             if (Vector2Distance(enemy->position, player) <= CEM_SPECIAL_RADIUS &&
                 MapHasClearPath(map, enemy->position, player))
-                HitPlayer(group, dodging, health, enemy->damageScale>0 ? (int)roundf(18 * enemy->power * enemy->damageScale) : (int)(18 * enemy->power));
+                HitPlayer(group, dodging, health, enemy->damageScale>0 ? (int)roundf(18 * enemy->power * enemy->damageScale) : (int)(18 * enemy->power), enemy->position);
         }
         if (enemy->stateTime >= CEM_SPECIAL_ATTACK_DURATION) {
             enemy->state = ENEMY_IDLE;

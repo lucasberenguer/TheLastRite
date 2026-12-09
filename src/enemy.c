@@ -677,6 +677,7 @@ void UnloadEnemies(EnemyGroup *group) {
 }
 
 void ResetEnemies(EnemyGroup *group, const Clearing *clearing) {
+    group->playerHitFlashTime = 0;
     StartEnemyWave(group, clearing, 1, clearing->spawn, 1.0f);
 }
 
@@ -850,6 +851,7 @@ void StartEnemyWave(EnemyGroup *group, const Clearing *clearing, int wave,
     group->villageBossDeathWeapon = -1;
     ClearEnemyAttacks(group);
     group->playerHitCooldown = 0;
+    group->playerHitFlashTime = 0;
     if (clearing->templarField) {
         StartTemplarWave(group, clearing, wave);
         return;
@@ -912,6 +914,7 @@ void StartArenaBoss(EnemyGroup *group, const Clearing *clearing, Vector2 player,
     group->villageBossDeathWeapon = -1;
     ClearEnemyAttacks(group);
     group->playerHitCooldown = 0;
+    group->playerHitFlashTime = 0;
     if (clearing->chapel || clearing->basement || clearing->invertedChapel) {
         for (int i = 0; i < ENEMY_COUNT; i++) group->list[i] = (Enemy){.state = ENEMY_GONE};
         return;
@@ -963,6 +966,14 @@ bool EnemyCanBeHit(const Enemy *enemy) {
 
 Vector2 EnemyCenter(const Enemy *enemy) {
     return (Vector2){enemy->position.x, enemy->position.y-(enemy->type == ENEMY_BOSS ? 75.0f : enemy->villageBrute ? 48.0f : 36.0f)};
+}
+
+void ApplyPlayerHealthLoss(EnemyGroup *group, int *health, int remaining, Vector2 source) {
+    if (remaining < *health) {
+        group->playerHitSource = source;
+        group->playerHitFlashTime = .40f;
+    }
+    *health = remaining;
 }
 
 void DamageEnemy(Enemy *enemy, int damage) {
@@ -1122,7 +1133,7 @@ static void FireRangedProjectile(EnemyGroup *group, const Enemy *enemy, Vector2 
         if (group->projectiles[i].remaining <= 0.0f) {
             group->projectiles[i] = (EnemyProjectile){origin, Vector2Normalize(toward),
                 group->cemetery ? CEMETERY_SPELL_LIFETIME : 1.5f,
-                EnemyHitDamage(group, enemy, ENEMY_ATTACK_DAMAGE), false, false};
+                EnemyHitDamage(group, enemy, ENEMY_ATTACK_DAMAGE), false, false, origin};
             return;
         }
     }
@@ -1222,7 +1233,8 @@ static void UpdateGuardianMelee(EnemyGroup *group, const Clearing *clearing, Ene
             distance <= GUARDIAN_MELEE_RANGE &&
             Vector2DotProduct(offset, enemy->attackDirection) >= distance * GUARDIAN_MELEE_ARC_DOT &&
             MapHasClearPath(clearing, enemy->position, player)) {
-            *playerHealth = (int)fmaxf(0, *playerHealth - GUARDIAN_MELEE_DAMAGE * enemy->power);
+            ApplyPlayerHealthLoss(group, playerHealth,
+                (int)fmaxf(0, *playerHealth - GUARDIAN_MELEE_DAMAGE * enemy->power), enemy->position);
             group->playerHitCooldown = .65f;
         }
     }
@@ -1356,7 +1368,7 @@ static bool BoneLordHit(EnemyGroup *group, const Enemy *boss, bool dodging, int 
     if (*health <= 0 || group->practiceInvincible || dodging || group->playerHitCooldown > 0)
         return false;
     int damage = (int)(boneAttacks[boss->bossAttack].damage * boss->power);
-    *health = damage < *health ? *health - damage : 0;
+    ApplyPlayerHealthLoss(group, health, damage < *health ? *health - damage : 0, boss->position);
     group->playerHitCooldown = .65f;
     return true;
 }
@@ -1367,7 +1379,7 @@ static void FireBoneLordShot(EnemyGroup *group, const Enemy *boss) {
         group->projectiles[i] = (EnemyProjectile){
             .position = {boss->position.x, boss->position.y - 35},
             .direction = boss->attackDirection, .remaining = BONE_SHOT_LIFETIME,
-            .damage = (int)(boneAttacks[BONE_RANGED].damage * boss->power), .boneShot = true};
+            .damage = (int)(boneAttacks[BONE_RANGED].damage * boss->power), .boneShot = true, .origin = boss->position};
         return;
     }
 }
@@ -1506,10 +1518,10 @@ static void UpdateBoneLord(EnemyGroup *group, const Clearing *map, Enemy *boss,
     }
 }
 
-static void HurtByTemplar(EnemyGroup *group, Vector2 player, int *health, bool dodging, int damage) {
+static void HurtByTemplar(EnemyGroup *group, Vector2 player, int *health, bool dodging, int damage, Vector2 source) {
     if (dodging || group->practiceInvincible || group->playerHitCooldown > 0 || *health <= 0 || damage <= 0)
         return;
-    *health = damage < *health ? *health - damage : 0;
+    ApplyPlayerHealthLoss(group, health, damage < *health ? *health - damage : 0, source);
     group->playerHitCooldown = .65f;
     group->templarBlood = (EnemyImpact){.position={player.x, player.y - 36}, .remaining=.36f};
 }
@@ -1526,7 +1538,7 @@ static void UpdateBoneShell(EnemyGroup *group, const Clearing *map, Enemy *enemy
             enemy->attackConnected = true;
             if (Vector2Distance(enemy->attackTarget,player) <= BONE_SHELL_RADIUS &&
                 MapHasClearPath(map,enemy->position,player))
-                HurtByTemplar(group,player,health,dodging,(int)roundf(34*enemy->power));
+                HurtByTemplar(group,player,health,dodging,(int)roundf(34*enemy->power), enemy->position);
         }
         if (enemy->stateTime >= BONE_SHELL_DURATION) {
             enemy->state = ENEMY_IDLE;
@@ -1572,7 +1584,7 @@ static void FireUmbraSpears(EnemyGroup *group, const Enemy *boss, int damage) {
         group->projectiles[i] = (EnemyProjectile){
             .position = Vector2Add(origin,Vector2Scale(normal,lane*42)),
             .direction = direction, .remaining = UMBRA_SPEAR_LIFETIME,
-            .damage = damage, .umbraSpear = true};
+            .damage = damage, .umbraSpear = true, .origin = origin};
         lane++;
     }
 }
@@ -1656,13 +1668,13 @@ static void UpdateIgrisZ(EnemyGroup *group, const Clearing *map, Enemy *boss,
         if (!boss->attackConnected && !dodging && Vector2Distance(player,contact) <= IGRIS_Z_RADIUS &&
             MapHasClearPath(map,contact,player)) {
             boss->attackConnected = true;
-            HurtByTemplar(group,player,health,false,IgrisHitDamage(boss,32));
+            HurtByTemplar(group,player,health,false,IgrisHitDamage(boss,32), boss->position);
         }
     }
     if (!boss->attackConnected && t >= igrisZFrames[10] && t-dt < igrisZFrames[10]) {
         boss->attackConnected = true;
         if (Vector2Distance(boss->position,player) <= 104 && MapHasClearPath(map,boss->position,player))
-            HurtByTemplar(group,player,health,dodging,IgrisHitDamage(boss,40));
+            HurtByTemplar(group,player,health,dodging,IgrisHitDamage(boss,40), boss->position);
     }
     if (t >= igrisZFrames[12]) {
         boss->state = ENEMY_IDLE;
@@ -1704,7 +1716,7 @@ static void UpdateAbyssGrab(EnemyGroup *group, const Clearing *map, Enemy *boss,
         if (along >= 0 && along <= IGRIS_GRAB_REACH && Vector2LengthSqr(side) <= IGRIS_GRAB_HALF_WIDTH*IGRIS_GRAB_HALF_WIDTH &&
             MapHasClearPath(map,boss->position,player)) {
             boss->attackConnected = true;
-            HurtByTemplar(group,player,health,false,IgrisHitDamage(boss,24));
+            HurtByTemplar(group,player,health,false,IgrisHitDamage(boss,24), boss->position);
         }
     }
     if (t >= IGRIS_GRAB_END) {
@@ -1783,7 +1795,7 @@ static void UpdateIgrisEchoes(EnemyGroup *group, const Clearing *map, Enemy *bos
         if (!dodging && group->playerHitCooldown <= 0 &&
             Vector2Distance(player,contact) <= IGRIS_ECHO_WIDTH && MapHasClearPath(map,contact,player)) {
             boss->igrisEchoHits |= hit;
-            HurtByTemplar(group,player,health,false,IgrisHitDamage(boss,28));
+            HurtByTemplar(group,player,health,false,IgrisHitDamage(boss,28), boss->position);
         }
     }
     if (boss->stateTime >= IGRIS_ECHO_END) {
@@ -1933,7 +1945,7 @@ static void UpdateIgris(EnemyGroup *group, const Clearing *map, Enemy *boss, Vec
             Vector2DotProduct(offset,boss->attackDirection) >= reach*igrisSkills[skill].arcDot &&
             MapHasClearPath(map,boss->position,player)) {
             boss->attackConnected = true;
-            HurtByTemplar(group,player,health,false,IgrisHitDamage(boss,igrisSkills[skill].damage));
+            HurtByTemplar(group,player,health,false,IgrisHitDamage(boss,igrisSkills[skill].damage), boss->position);
         }
     } else if (!boss->attackConnected && time >= igrisSkills[skill].impact) {
         boss->attackConnected = true;
@@ -1945,7 +1957,7 @@ static void UpdateIgris(EnemyGroup *group, const Clearing *map, Enemy *boss, Vec
             if (Vector2Distance(center,player) <= igrisSkills[skill].reach &&
                 Vector2DotProduct(direction,boss->attackDirection) >= igrisSkills[skill].arcDot &&
                 MapHasClearPath(map,boss->position,player))
-                HurtByTemplar(group,player,health,dodging,damage);
+                HurtByTemplar(group,player,health,dodging,damage,boss->position);
         }
     }
     if (time >= igrisSkills[skill].duration) {
@@ -2088,7 +2100,7 @@ void UpdateEnemies(EnemyGroup *group, const Clearing *clearing,
                         Vector2DotProduct(toward, enemy->attackDirection) >= 0 &&
                         MapHasClearPath(clearing, enemy->position, player))
                         HurtByTemplar(group, player, playerHealth, playerDodging,
-                                      (int)(18 * EnemyAttackPower(group, enemy)));
+                                      (int)(18 * EnemyAttackPower(group, enemy)), enemy->position);
                 }
                 if (t >= executionerAttackDuration) { enemy->state = ENEMY_IDLE; enemy->stateTime = 0; }
                 continue;
@@ -2120,7 +2132,8 @@ void UpdateEnemies(EnemyGroup *group, const Clearing *clearing,
                         MapHasClearPath(clearing, enemy->position, player)) {
                         float hit = enemy->damageScale > 0.0f ? (float)EnemyHitDamage(group, enemy, 18)
                                                               : 18*EnemyAttackPower(group, enemy);
-                        *playerHealth = (int)fmaxf(0, *playerHealth - hit);
+                        ApplyPlayerHealthLoss(group, playerHealth,
+                            (int)fmaxf(0, *playerHealth - hit), enemy->position);
                         group->playerHitCooldown = .65f;
                         enemy->attackConnected = true;
                     }
@@ -2166,9 +2179,10 @@ void UpdateEnemies(EnemyGroup *group, const Clearing *clearing,
                                                  enemy->attackDirection) > 0) &&
                     MapHasClearPath(clearing, enemy->position, player)) {
                     int damage = EnemyHitDamage(group, enemy, ENEMY_MELEE_ATTACK_DAMAGE);
-                    if (shield) HurtByTemplar(group, player, playerHealth, playerDodging, damage);
+                    if (shield) HurtByTemplar(group, player, playerHealth, playerDodging, damage, enemy->position);
                     else {
-                        *playerHealth = damage < *playerHealth ? *playerHealth - damage : 0;
+                        ApplyPlayerHealthLoss(group, playerHealth,
+                            damage < *playerHealth ? *playerHealth - damage : 0, enemy->position);
                         group->playerHitCooldown = .65f;
                     }
                 }
@@ -2305,7 +2319,7 @@ void UpdateEnemies(EnemyGroup *group, const Clearing *clearing,
             Vector2Distance(player, root->position) < hazard->radius) {
             float damage = hazard->damage * group->list[0].power;
             if (group->cemetery) damage = roundf(damage * COVEIRO_DAMAGE_BOOST);
-            *playerHealth = (int)fmaxf(0, *playerHealth - damage);
+            ApplyPlayerHealthLoss(group, playerHealth, (int)fmaxf(0, *playerHealth - damage), root->position);
             group->playerHitCooldown = .65f;
             root->hit = true;
         }
@@ -2334,11 +2348,11 @@ void UpdateEnemies(EnemyGroup *group, const Clearing *clearing,
                     EmitSfx(SFX_PROJECTILE_HIT,next,1,1);
                     if (group->cemetery || group->boneland) AddEnemyImpact(group,next,shot->direction);
                     if (clearing->templarField)
-                        HurtByTemplar(group, player, playerHealth, playerDodging, shot->damage);
+                        HurtByTemplar(group, player, playerHealth, playerDodging, shot->damage, shot->origin);
                     else if (!playerDodging && !(shot->boneShot && group->practiceInvincible) &&
                              group->playerHitCooldown <= 0.0f && *playerHealth > 0) {
-                        *playerHealth -= shot->damage;
-                        if (*playerHealth < 0) *playerHealth = 0;
+                        ApplyPlayerHealthLoss(group, playerHealth,
+                            shot->damage < *playerHealth ? *playerHealth - shot->damage : 0, shot->origin);
                         group->playerHitCooldown = 0.65f;
                     }
                     shot->remaining = 0.0f;

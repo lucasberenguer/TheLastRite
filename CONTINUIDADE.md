@@ -1,5 +1,12 @@
 # Jogo PIF — continuidade entre computadores e chats
 
+## Indicadores de dano e atributos (09/12/2026)
+
+- **Implementado:** perder PV em combate dispara um pulso vermelho nas bordas. A seta indica a direção de ataques cuja origem está fora da tela. Projéteis comuns e do Necromante guardam a origem do lançamento.
+- **Implementado:** cada inimigo atingido exibe um brilho breve e os PV efetivamente perdidos. Acertos no mesmo alvo separados por até 0,55 s são somados no mesmo indicador, incluindo contatos da Bíblia. O quadro no canto superior esquerdo mostra arma, nível, dano por bala, contato ou corte, dano da poça ou da onda quando disponível, PV máximos, velocidade e multiplicador de dano.
+- **Validação:** compilação final em `out/review/JogoPiF.exe`. Passaram `enemy_audit` e `clearing_encounter`. A auditoria verifica a origem do projétil e a limpeza do pulso entre ondas. Prévia isolada em 800×450 conferida em `out/review/audit/hud-combate-800.png`.
+- **Pendente:** avaliação de legibilidade durante hordas numa partida manual.
+
 ## Clareira pós-chuva (07/12/2026)
 
 - A Clareira tem rajadas suaves nas copas, folhas que voam e pousam, e cinco poças no terreno. As poças espelham a imagem da cena em tempo real, com ondulações em pixels. Uma cópia do chão antes do desenho dos atores evita pintar água por cima dos sprites. A opção de iluminação dinâmica controla as poças e as luzes de combate.

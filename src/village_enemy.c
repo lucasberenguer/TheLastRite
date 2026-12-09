@@ -109,7 +109,8 @@ void VillageUpdateBruteAttack(EnemyGroup *group, const Clearing *map, Enemy *bru
         if (!dodging && group->playerHitCooldown<=0 && *health>0 &&
             Vector2DistanceSqr(brute->position,player)<=bruteRadius*bruteRadius &&
             MapHasClearPath(map,brute->position,player)) {
-            *health=*health>VILLAGE_BRUTE_DAMAGE ? *health-VILLAGE_BRUTE_DAMAGE : 0;
+            ApplyPlayerHealthLoss(group, health,
+                *health > VILLAGE_BRUTE_DAMAGE ? *health - VILLAGE_BRUTE_DAMAGE : 0, brute->position);
             group->playerHitCooldown=.65f;
         }
     }
@@ -125,10 +126,10 @@ static int VillageFacing(Vector2 delta, int fallback) {
     return delta.y < 0.0f ? 1 : 0;
 }
 
-static void HurtPlayer(EnemyGroup *group, int *playerHealth, bool dodging, int damage) {
+static void HurtPlayer(EnemyGroup *group, int *playerHealth, bool dodging, int damage, Vector2 source) {
     if (dodging || group->playerHitCooldown > 0.0f || *playerHealth <= 0) return;
-    *playerHealth -= damage;
-    if (*playerHealth < 0) *playerHealth = 0;
+    ApplyPlayerHealthLoss(group, playerHealth,
+        damage < *playerHealth ? *playerHealth - damage : 0, source);
     group->playerHitCooldown = 0.55f;
 }
 
@@ -190,7 +191,7 @@ void VillageUpdateBoss(EnemyGroup *group, const Clearing *map, Enemy *boss,
             boss->attackConnected = true;
             if (distance <= 158.0f &&
                 Vector2DotProduct(toward, boss->attackDirection) >= -0.25f) {
-                HurtPlayer(group, playerHealth, dodging, (int)(20.0f * boss->power));
+                HurtPlayer(group, playerHealth, dodging, (int)(20.0f * boss->power), boss->position);
             }
         }
         if (t >= 0.88f) {
@@ -204,7 +205,7 @@ void VillageUpdateBoss(EnemyGroup *group, const Clearing *map, Enemy *boss,
             MoveEnemy(map, boss, Vector2Scale(boss->attackDirection, boss->speed * 3.0f * dt));
             if (!boss->attackConnected && Vector2Distance(boss->position, player) <= 62.0f) {
                 boss->attackConnected = true;
-                HurtPlayer(group, playerHealth, dodging, (int)(22.0f * boss->power));
+                HurtPlayer(group, playerHealth, dodging, (int)(22.0f * boss->power), boss->position);
             }
         }
         if (t >= 1.45f) {
@@ -217,7 +218,7 @@ void VillageUpdateBoss(EnemyGroup *group, const Clearing *map, Enemy *boss,
             EmitSfx(SFX_AREA,boss->position,1,.83f);
             boss->attackConnected = true;
             if (distance <= 185.0f) {
-                HurtPlayer(group, playerHealth, dodging, (int)(20.0f * boss->power));
+                HurtPlayer(group, playerHealth, dodging, (int)(20.0f * boss->power), boss->position);
             }
         }
         if (t >= 1.15f) {

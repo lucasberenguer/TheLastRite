@@ -1099,8 +1099,9 @@ int main(void) {
                 continue;
             }
         }
+        enemies.playerHitFlashTime = fmaxf(0, enemies.playerHitFlashTime - fminf(GetFrameTime(), .05f));
         if (!entering && KeyPressed(KEY_F4)) {
-            playerHealth = playerHealth>5 ? playerHealth-5 : 0;
+            ApplyPlayerHealthLoss(&enemies, &playerHealth, playerHealth>5 ? playerHealth-5 : 0, player);
             if (playerHealth==0) continue;
         }
         if (!entering && KeyPressed(KEY_F5)) {
@@ -1109,6 +1110,9 @@ int main(void) {
         }
         int weaponLevel = (currentWeapon >= 0 && currentWeapon < 3)
             ? encounter.progress.weaponLevel[currentWeapon] : 0;
+        float damageMultiplier = EncounterDamage(&encounter);
+        int baseDamage = currentWeapon == WEAPON_BIBLE ? BibleContactDamage() : WeaponBaseDamage(currentWeapon);
+        int weaponDamage = (int)ceilf(baseDamage*damageMultiplier);
         float katanaAttackRange = (currentWeapon == WEAPON_KATANA && weaponLevel >= 1)
             ? KATANA_L1_RANGE : KATANA_BASE_RANGE;
         float katanaAttackRecovery = (currentWeapon == WEAPON_KATANA && weaponLevel >= 1)
@@ -1338,23 +1342,25 @@ int main(void) {
             }
             for (int i=0; i<ENEMY_COUNT; i++) {
                 Enemy *enemy = &enemies.list[i];
+                enemy->damageFlashTime = fmaxf(0, enemy->damageFlashTime - deltaTime);
+                enemy->damageLabelTime = fmaxf(0, enemy->damageLabelTime - deltaTime);
                 if (!EnemyCanBeHit(enemy)) continue;
                 int healthBefore = enemy->health;
                 Vector2 center = EnemyCenter(enemy);
                 if (currentWeapon == WEAPON_GUN) {
                     int damage = GunHitEnemyCircle(&gun, i, center, EnemyHurtRadius(enemy));
-                    if (damage) DamageEnemyFrom(enemy, (int)ceilf(damage*EncounterDamage(&encounter)), player);
+                    if (damage) DamageEnemyFrom(enemy, (int)ceilf(damage*damageMultiplier), player);
                 } else if (currentWeapon == WEAPON_BIBLE) {
                     if (enemy->bibleHitCooldown <= 0.0f &&
                         BibleTouchesCircle(&bible, player, center, EnemyHurtRadius(enemy)) &&
                         MapHasClearPath(&clearing,player,enemy->position)) {
-                        DamageEnemyFrom(enemy, (int)ceilf(BibleContactDamage()*EncounterDamage(&encounter)), player);
+                        DamageEnemyFrom(enemy, weaponDamage, player);
                         if (weaponLevel >= 1)
                             KnockbackEnemy(enemy, &clearing, player, BIBLE_L1_KNOCKBACK);
                         enemy->bibleHitCooldown = BIBLE_HIT_COOLDOWN;
                     }
                     if (weaponLevel >= 5 && BibleHolyWaterHits(&bible, enemy->position, EnemyHurtRadius(enemy))) {
-                        DamageEnemy(enemy, (int)ceilf(BIBLE_POOL_DAMAGE * EncounterDamage(&encounter)));
+                        DamageEnemy(enemy, (int)ceilf(BIBLE_POOL_DAMAGE * damageMultiplier));
                     }
                 } else if (currentWeapon == WEAPON_KATANA) {
                     if (katanaAttackRemaining > 0.0f &&
@@ -1365,7 +1371,7 @@ int main(void) {
                         if (distance < katanaAttackRange+EnemyHurtRadius(enemy) && distance > 0.0f &&
                             Vector2DotProduct(delta, katanaAttackDirection) >= katanaArcDot*distance &&
                             MapHasClearPath(&clearing,player,enemy->position)) {
-                            DamageEnemyFrom(enemy, (int)ceilf(WeaponBaseDamage(WEAPON_KATANA)*EncounterDamage(&encounter)), player);
+                            DamageEnemyFrom(enemy, weaponDamage, player);
                             enemy->lastKatanaSwing = katanaAttackId;
                             if (weaponLevel >= 2 && !katanaDashReducedThisSwing) {
                                 float before=dodgeCooldown;
@@ -1383,12 +1389,16 @@ int main(void) {
                         if (wave->life <= 0.0f || wave->hitEnemies[i]) continue;
                         float limit = KATANA_SHOCKWAVE_RADIUS + EnemyHurtRadius(enemy);
                         if (Vector2DistanceSqr(wave->position, center) <= limit * limit) {
-                            DamageEnemyFrom(enemy, (int)ceilf(KATANA_SHOCKWAVE_DAMAGE * EncounterDamage(&encounter)), Vector2Subtract(wave->position, Vector2Scale(wave->direction, 100)));
+                            DamageEnemyFrom(enemy, (int)ceilf(KATANA_SHOCKWAVE_DAMAGE * damageMultiplier), Vector2Subtract(wave->position, Vector2Scale(wave->direction, 100)));
                             wave->hitEnemies[i] = true;
                         }
                     }
                 }
                 if (enemy->health < healthBefore) {
+                    if (enemy->damageLabelTime < .20f) enemy->displayedDamage = 0;
+                    enemy->displayedDamage += healthBefore - enemy->health;
+                    enemy->damageLabelTime = .75f;
+                    enemy->damageFlashTime = .14f;
                     GameSfx hit=currentWeapon==WEAPON_GUN ? SFX_GUN_HIT :
                         currentWeapon==WEAPON_BIBLE ? SFX_BIBLE_HIT : SFX_KATANA_HIT;
                     EmitSfx(hit,enemy->position,1,1);
@@ -1642,10 +1652,31 @@ int main(void) {
                 }
             EndMode2D();
             DrawWorldFrame(camera, &scene);
+            for (int i = 0; i < ENEMY_COUNT; i++) {
+                const Enemy *enemy = &enemies.list[i];
+                if (enemy->damageLabelTime <= 0) continue;
+                Vector2 center = GetWorldToScreen2D(EnemyCenter(enemy), camera);
+                DrawDamageDealt(center, EnemyHurtRadius(enemy)*camera.zoom, enemy->displayedDamage,
+                                enemy->damageLabelTime, enemy->damageFlashTime);
+            }
 
             DrawHud(&hud, playerHealth, playerMaxHealth,
                     dodgeCooldown, dodgeRecovery, SpeedrunTime());
+            const char *attackLabel = currentWeapon == WEAPON_GUN ? "por bala" :
+                currentWeapon == WEAPON_BIBLE ? "por contato" : "por corte";
+            const char *extraLabel = NULL;
+            int extraDamage = 0;
+            if (currentWeapon == WEAPON_BIBLE && weaponLevel >= 5) {
+                extraLabel = "por acerto da poça";
+                extraDamage = (int)ceilf(BIBLE_POOL_DAMAGE * damageMultiplier);
+            } else if (currentWeapon == WEAPON_KATANA && weaponLevel >= 4) {
+                extraLabel = "por onda";
+                extraDamage = (int)ceilf(KATANA_SHOCKWAVE_DAMAGE * damageMultiplier);
+            }
+            DrawCombatStats(WeaponName(currentWeapon), weaponLevel, attackLabel, weaponDamage,
+                            extraLabel, extraDamage, playerMaxHealth, playerSpeed, damageMultiplier);
             if (showMapGuide) DrawMapGuideArrow(camera,player,encounter.guideTarget);
+            DrawDamageReceived(camera, player, enemies.playerHitSource, enemies.playerHitFlashTime);
             DrawEncounter(&encounter,&enemies);
             DrawAtmospherePanel(&clearing);
             if (encounter.practice) {

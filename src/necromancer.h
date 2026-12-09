@@ -12,6 +12,7 @@ typedef struct NecromancerShot {
     float life;
     int damage;
     bool sword;
+    Vector2 origin;
 } NecromancerShot;
 
 typedef struct NecromancerFight {

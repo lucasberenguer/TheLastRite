@@ -1064,10 +1064,16 @@ int main(void) {
         .power=2,.attackDirection={1,0},.health=60,.maxHealth=60};
     UpdateEnemies(&group,&map,target,.02f,false,&health,100);
     assert(group.projectiles[0].remaining>0 && group.projectiles[0].damage==24);
+    Vector2 shotOrigin = group.projectiles[0].origin;
+    assert(shotOrigin.x == 500);
     group.projectiles[0].position=(Vector2){target.x,target.y-35};
     group.playerHitCooldown=0;health=100;
     UpdateEnemies(&group,&map,target,.01f,false,&health,100);
     assert(health==76);
+    assert(group.playerHitFlashTime > 0);
+    assert(Vector2DistanceSqr(group.playerHitSource, shotOrigin) == 0);
+    StartEnemyWave(&group,&map,1,target,1);
+    assert(group.playerHitFlashTime == 0);
     for (int i=0;i<ENEMY_COUNT;i++) group.list[i]=(Enemy){.state=ENEMY_GONE};
     group.list[0]=(Enemy){.position={500,400},
         .type=ENEMY_COMMON_MELEE,.state=ENEMY_IDLE,.speed=20,.power=1,
