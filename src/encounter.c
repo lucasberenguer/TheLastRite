@@ -704,9 +704,18 @@ static void RollRewards(Encounter *e) {
     }
 }
 
-static Rectangle RitualPanel(int index) {
+static Rectangle RitualGuidePanel(void) {
     float w = GetScreenWidth(), h = GetScreenHeight();
-    bool stacked = w < h * 1.25f;
+    float margin = Clamp(w*.026f, 10, 28);
+    float height = w >= 620 ? Clamp(h*.35f, 140, 213) : Clamp(h*.47f, 182, 290);
+    float width = fminf(w-2*margin, 1300);
+    float bottom = fmaxf(margin, PRACTICE_FOOTER_HEIGHT+4);
+    return (Rectangle){(w-width)*.5f, h-height-bottom, width, height};
+}
+
+static Rectangle RitualPanel(int index) {
+    float w = GetScreenWidth(), h = RitualGuidePanel().y;
+    bool stacked = w < 620 || w < h * 1.25f;
     float gap = Clamp(w * .012f, 6, 16);
     float width = stacked ? fminf(w - 2 * gap, (h - 3 * gap) * .75f)
                           : fminf((w - 3 * gap) * .5f, (h - 2 * gap) * 1.5f);
@@ -764,8 +773,73 @@ static void UpdateChoiceFocus(int count, Rectangle (*layout)(int, int)) {
     choiceFocus = (choiceFocus + step + count) % count;
 }
 
+static void DrawRitualGuide(RitualGuideKind kind) {
+    static const char *const operators[] = {
+        "~ inverte o valor. Se A = V, então ~A = F.",
+        "V = verdadeiro e F = falso.",
+        LOGIC_SYM_AND " (E) só é V quando os dois são V.",
+        LOGIC_SYM_OR " (OU) é V quando pelo menos um é V.",
+        "Prioridade: parênteses, ~, " LOGIC_SYM_AND ", " LOGIC_SYM_OR "."
+    };
+    static const char *const methods[][6] = {
+        {"Verdadeiro ou falso", "Substitua as letras pelos valores dados.",
+         "Exemplo com A = V e B = F",
+         "(A " LOGIC_SYM_AND " B) " LOGIC_SYM_OR " ~B",
+         "(V " LOGIC_SYM_AND " F) " LOGIC_SYM_OR " V  =  F " LOGIC_SYM_OR " V  =  V"},
+        {"Expressões equivalentes", "Compare o resultado para todas as combinações.",
+         "Se uma combinação divergir, descarte a opção.",
+         "Dupla negação: ~~A equivale a A.",
+         "De Morgan: ~(A " LOGIC_SYM_AND " B) equivale a ~A " LOGIC_SYM_OR " ~B.",
+         "Com OU: ~(A " LOGIC_SYM_OR " B) equivale a ~A " LOGIC_SYM_AND " ~B."},
+        {"Enigma dos pilares", "Comece pela placa que dá um valor direto.",
+         "Valores opostos: se um é V, o outro é F.",
+         "Em «se X, então Y», Y só é exigido se X valer.",
+         "Exemplo: «se A = V, então B = F».",
+         "Com A = F, essa regra não fixa o valor de B."},
+    };
+
+    Rectangle panel = RitualGuidePanel();
+    bool stacked = GetScreenWidth() < 620;
+    float header = Clamp(panel.height*.19f, 25, 37);
+    float inset = Clamp(panel.width*.019f, 8, 20);
+    float gap = 8;
+    Rectangle body = {panel.x+inset, panel.y+header+4, panel.width-2*inset, panel.height-header-14};
+    Rectangle left = body, right = body;
+    if (stacked) {
+        left.height = right.height = (body.height-gap)*.5f;
+        right.y += left.height+gap;
+    } else {
+        left.width = right.width = (body.width-gap)*.5f;
+        right.x += left.width+gap;
+    }
+    const Color gold = {239, 201, 128, 255};
+    DrawRectangleGradientEx(panel,(Color){58,33,66,255},(Color){22,16,35,255},
+                            (Color){58,33,66,255},(Color){22,16,35,255});
+    DrawRectangleLinesEx(panel,1,(Color){159,112,72,255});
+    DrawGameTextIn("Guia dos Selos", (Rectangle){panel.x,panel.y+2,panel.width,header},
+                   25,gold,GAME_TEXT_TITLE);
+
+    Rectangle columns[] = {left, right};
+    for (int column = 0; column < 2; column++) {
+        Rectangle card = columns[column];
+        DrawRectangleRec(card,(Color){29,20,39,224});
+        DrawRectangleLinesEx(card,1,(Color){113,72,101,255});
+        float line = card.height/6;
+        float font = Clamp(line*.86f, 11, 23);
+        const char *heading = column == 0 ? "Símbolos e ordem" : methods[kind][0];
+        DrawGameTextIn(heading, (Rectangle){card.x+8,card.y,card.width-16,line},
+                       font+2,gold,GAME_TEXT_TITLE);
+        for (int i = 0; i < 5; i++) {
+            const char *text = column == 0 ? operators[i] : methods[kind][i+1];
+            if (!text) break;
+            DrawGameTextIn(text, (Rectangle){card.x+8,card.y+line*(i+1),card.width-16,line},
+                           font,RAYWHITE,GAME_TEXT_BODY);
+        }
+    }
+}
+
 void DrawRitualQuestion(const char *title, const char *prompt, const char *detail,
-                        const char *const choices[], int count) {
+                        const char *const choices[], int count, RitualGuideKind guide) {
     if (!ritualFramesAttempted) {
         ritualFramesAttempted = true;
         ritualFrames[0] = LoadRewardArtwork("assets/ui/ritual_proposition_frame.png",false);
@@ -800,6 +874,7 @@ void DrawRitualQuestion(const char *title, const char *prompt, const char *detai
         DrawRitualText(UsingGamepad() ? choices[i] : TextFormat("%d. %s",i+1,choices[i]),
                        (Rectangle){box.x+6,box.y+3,box.width-12,box.height-6},font*.86f,RAYWHITE);
     }
+    DrawRitualGuide(guide);
 }
 
 static Rectangle RewardCardRect(int index, int count) {
@@ -1659,7 +1734,7 @@ void DrawEncounter(const Encounter *e, const EnemyGroup *enemies) {
         int t = (e->basementTarget >= 0 && e->basementTarget < 4) ? e->basementTarget : 0;
         const char *choices[] = {"Verdadeiro (V)", "Falso (F)"};
         DrawRitualQuestion(pnames[t],"Qual valor as placas indicam para este pilar?",
-                           InputHint("Esc para voltar", "[Círculo]: voltar"),choices,2);
+                           InputHint("Esc para voltar", "[Círculo]: voltar"),choices,2,RITUAL_GUIDE_PILLARS);
         return;
     }
     if (e->phase == ENCOUNTER_LETTER) {
@@ -1722,9 +1797,10 @@ void DrawEncounter(const Encounter *e, const EnemyGroup *enemies) {
         char hint[64] = "Escolha a expressão equivalente";
         if (final) snprintf(hint,sizeof(hint),"Expressão equivalente · Tentativa %d/3",
                             e->progress.finalSealFailures+1);
-        DrawRitualQuestion(title,question->questionText,hint,choices,3);
+        DrawRitualQuestion(title,question->questionText,hint,choices,3,RITUAL_GUIDE_EQUIVALENCE);
     } else {
         const char *choices[] = {"Verdadeiro","Falso"};
-        DrawRitualQuestion(title,e->sealQuestion.vf.exprText,e->sealQuestion.vf.valuesText,choices,2);
+        DrawRitualQuestion(title,e->sealQuestion.vf.exprText,e->sealQuestion.vf.valuesText,choices,2,
+                           RITUAL_GUIDE_TRUTH);
     }
 }

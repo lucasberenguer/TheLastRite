@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600" viewBox="0 0 1600 600" role="img" aria-labelledby="title desc">
   <title id="title">Jogo PIF — desvende a lógica, rompa o selo</title>
-  <desc id="desc">Banner com dicas para questões de verdadeiro ou falso e equivalência lógica.</desc>
+  <desc id="desc">Guia com símbolos, exemplos de verdadeiro ou falso, equivalência e dicas para os pilares.</desc>
   <defs>
     <radialGradient id="bg"><stop stop-color="#3a2142"/><stop offset=".62" stop-color="#1a1325"/><stop offset="1" stop-color="#090d18"/></radialGradient>
     <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#f8df9b"/><stop offset=".52" stop-color="#d5a653"/><stop offset="1" stop-color="#80512d"/></linearGradient>
@@ -21,22 +21,35 @@
   <text x="800" y="145" text-anchor="middle" fill="url(#gold)" font-family="Georgia,serif" font-size="57" font-weight="bold">DESVENDE A LÓGICA</text>
   <text x="800" y="197" text-anchor="middle" fill="#f0d9b2" font-family="Georgia,serif" font-size="37" font-style="italic">Rompa o selo.</text>
   <g font-family="Arial,Helvetica,sans-serif">
-    <rect x="82" y="239" width="690" height="252" rx="16" fill="url(#card)" stroke="#9c6b50" stroke-width="2"/>
-    <rect x="828" y="239" width="690" height="252" rx="16" fill="url(#card)" stroke="#9c6b50" stroke-width="2"/>
-    <circle cx="139" cy="294" r="29" fill="#5e315f" stroke="#d7a75d" stroke-width="2"/>
-    <text x="139" y="303" text-anchor="middle" fill="#f6dfb2" font-size="27" font-weight="bold">1</text>
-    <circle cx="885" cy="294" r="29" fill="#5e315f" stroke="#d7a75d" stroke-width="2"/>
-    <text x="885" y="303" text-anchor="middle" fill="#f6dfb2" font-size="27" font-weight="bold">2</text>
-    <text x="183" y="302" fill="#efc980" font-size="28" font-weight="bold">VERDADEIRO OU FALSO</text>
-    <text x="929" y="302" fill="#efc980" font-size="28" font-weight="bold">EXPRESSÕES EQUIVALENTES</text>
-    <text x="116" y="354" fill="#f1e7dc" font-size="25">Leia cada símbolo antes de decidir:</text>
-    <text x="116" y="391" fill="#f1e7dc" font-size="25"><tspan fill="#e7b66a" font-weight="bold">¬</tspan> inverte, <tspan fill="#e7b66a" font-weight="bold">∧</tspan> exige os dois,</text>
-    <text x="116" y="424" fill="#f1e7dc" font-size="25"><tspan fill="#e7b66a" font-weight="bold">∨</tspan> aceita um ou ambos.</text>
-    <text x="116" y="463" fill="#d7bddc" font-size="22">Resolva os parênteses de dentro para fora.</text>
-    <text x="862" y="354" fill="#f1e7dc" font-size="25">Teste a mesma combinação de V e F</text>
-    <text x="862" y="395" fill="#f1e7dc" font-size="25">nas opções. A correta mantém o resultado.</text>
-    <text x="862" y="451" fill="#d7bddc" font-size="22">Simplificar é encurtar sem mudar o sentido.</text>
+    <g fill="url(#card)" stroke="#9c6b50" stroke-width="2">
+      <rect x="58" y="232" width="476" height="276" rx="14"/>
+      <rect x="562" y="232" width="476" height="276" rx="14"/>
+      <rect x="1066" y="232" width="476" height="276" rx="14"/>
+    </g>
+    <g fill="#efc980" font-size="24" font-weight="bold">
+      <text x="85" y="275">SÍMBOLOS E ORDEM</text>
+      <text x="589" y="275">VERDADEIRO OU FALSO</text>
+      <text x="1093" y="275">EXPRESSÕES EQUIVALENTES</text>
+    </g>
+    <g fill="#f1e7dc" font-size="22">
+      <text x="85" y="323"><tspan fill="#efc980" font-weight="bold">~</tspan> inverte o valor. Se A = V, ~A = F.</text>
+      <text x="85" y="360"><tspan fill="#efc980" font-weight="bold">∧</tspan> (E) só é V quando os dois são V.</text>
+      <text x="85" y="397"><tspan fill="#efc980" font-weight="bold">∨</tspan> (OU) é V se pelo menos um é V.</text>
+      <text x="85" y="449" fill="#e4c7e6">Ordem: parênteses, ~, ∧, ∨.</text>
+      <text x="85" y="482" fill="#e4c7e6">V = verdadeiro e F = falso.</text>
+
+      <text x="589" y="323">Substitua as letras pelos valores dados.</text>
+      <text x="589" y="360">Exemplo com A = V e B = F</text>
+      <text x="589" y="397" fill="#efc980">(A ∧ B) ∨ ~B</text>
+      <text x="589" y="434">(V ∧ F) ∨ V = F ∨ V = V</text>
+      <text x="589" y="482" fill="#e4c7e6">Resolva os parênteses de dentro para fora.</text>
+
+      <text x="1093" y="323">Compare todas as combinações de V e F.</text>
+      <text x="1093" y="360">Se uma divergir, descarte a opção.</text>
+      <text x="1093" y="397" fill="#efc980">~~A equivale a A.</text>
+      <text x="1093" y="434">~(A ∧ B) equivale a ~A ∨ ~B.</text>
+      <text x="1093" y="471">~(A ∨ B) equivale a ~A ∧ ~B.</text>
+    </g>
   </g>
-  <path d="M155 530h475m340 0h475" stroke="#a77d4b" opacity=".6"/>
-  <text x="800" y="538" text-anchor="middle" fill="#e4bb75" font-family="Georgia,serif" font-size="24" letter-spacing="2">PENSE ANTES DE SELAR</text>
+  <text x="800" y="547" text-anchor="middle" fill="#e4bb75" font-family="Georgia,serif" font-size="23">Nos pilares, comece pelo valor explícito e use as demais placas para deduzir os outros.</text>
 </svg>

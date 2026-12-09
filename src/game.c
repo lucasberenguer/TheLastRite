@@ -23,7 +23,7 @@
 static int DrawAngelRevival(const LogicMCQuestion *question) {
     const char *choices[] = {question->choices[0],question->choices[1],question->choices[2]};
     DrawRitualQuestion("A bênção do Anjo",question->questionText,
-                       "Escolha a equivalente para voltar com metade da vida.",choices,3);
+                       "Escolha a equivalente para voltar com metade da vida.",choices,3,RITUAL_GUIDE_EQUIVALENCE);
     return ReadRitualChoice(3);
 }
 

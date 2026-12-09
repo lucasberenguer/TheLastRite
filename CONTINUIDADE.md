@@ -33,11 +33,11 @@
 - **Validação:** executável recompilado em `out/review/JogoPiF.exe`; `logica`, `enemy_audit` e `clearing_encounter` passaram. A última correção reposicionou a segunda Carapaça Óssea na onda reduzida e passou na auditoria de inimigos; o teste de encontro havia passado antes dessa correção pontual. `git diff --check` passou.
 - **Pendente:** conferir a sensação de dificuldade numa partida completa, especialmente no controle arcade.
 
-## Banner de dicas de lógica (25/11/2026)
+## Guia dos Selos (09/12/2026)
 
-- **Implementado:** `design/banner_logica_pif.svg`, banner vetorial de 1600 × 600 com o slogan “Desvende a lógica. Rompa o selo.” e dicas para verdadeiro ou falso e expressões equivalentes. A paleta escura, violeta e dourada acompanha a tela dos rituais. É uma peça para exibição externa; ainda não foi incorporada à interface do jogo.
-- **Validação:** as dicas foram conferidas contra os tipos de questão em `src/encounter.c`, os símbolos em `src/logica.h` e o gerador de equivalência em `src/logica.c`. Prévia raster local não foi gerada por falta de renderizador SVG disponível no ambiente.
-- **Pendente:** conferir a leitura visual no dispositivo de exibição escolhido e definir, se desejado, onde a peça será mostrada.
+- **Implementado:** o banner vetorial de 1600 × 600 em `design/banner_logica_pif.svg` ganhou exemplos de verdadeiro ou falso e equivalência, a ordem dos operadores e uma dica para os pilares. A negação usa `~`, como nas questões do jogo.
+- **Implementado:** o Guia dos Selos fica visível abaixo da pergunta e das alternativas. Os selos comuns mostram uma resolução com V/F. Os chefes, o Grande Selo Profano e a bênção do Anjo mostram comparação de combinações, dupla negação e as leis de De Morgan. Os pilares mostram dicas para combinar as placas. Os quadros e as áreas de resposta se adaptam ao tamanho da janela.
+- **Validação:** build em `out/review/JogoPiF.exe`. Os testes `logica` e `clearing_encounter` passaram. Os exemplos foram verificados com o avaliador do jogo, e a estrutura e os símbolos do SVG foram conferidos. Prévias renderizadas e inspecionadas em 800×450, 1280×720 e 540×720 em `out/review/audit/guia-selo-*.png`.
 
 ## Controles do arcade na build do evento anterior (25/11/2026)
 

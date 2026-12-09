@@ -103,8 +103,12 @@ bool EncounterBossVisible(const Encounter *encounter, const EnemyGroup *enemies)
 float EncounterDamage(const Encounter *encounter);
 bool RerollEncounterReward(Encounter *encounter, int slot);
 void UnloadEncounterRewardUi(void);
+typedef enum RitualGuideKind {
+    RITUAL_GUIDE_TRUTH, RITUAL_GUIDE_EQUIVALENCE, RITUAL_GUIDE_PILLARS
+} RitualGuideKind;
+
 void DrawRitualQuestion(const char *title, const char *prompt, const char *detail,
-                        const char *const choices[], int count);
+                        const char *const choices[], int count, RitualGuideKind guide);
 int ReadRitualChoice(int count);
 bool ChooseEncounterReward(Encounter *encounter, EnemyGroup *enemies, const Clearing *clearing,
                            Vector2 player, int *health, int choice);
