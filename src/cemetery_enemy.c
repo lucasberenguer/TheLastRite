@@ -22,7 +22,9 @@
 #define COVEIRO_CHARGE_DAMAGE (GUARDIAN_CURSE_DAMAGE * 1.15f * COVEIRO_DAMAGE_BOOST)
 #define COVEIRO_MELEE_RANGE 122.0f
 #define COVEIRO_MELEE_DAMAGE (GUARDIAN_MELEE_DAMAGE * 1.15f * COVEIRO_DAMAGE_BOOST)
-#define COVEIRO_MELEE_COOLDOWN 1.65f
+#define COVEIRO_MELEE_ARC_DOT .42f
+#define COVEIRO_MELEE_COOLDOWN 2.00f
+#define COVEIRO_MELEE_PHASE_TWO_COOLDOWN 1.65f
 #define COVEIRO_MELEE_WINDUP .30f
 #define COVEIRO_MELEE_DURATION .72f
 #define COVEIRO_MOVEMENT_SCALE .92f
@@ -270,7 +272,7 @@ void CemeteryUpdateBoss(EnemyGroup *group, const Clearing *map, Enemy *boss, Vec
                 Vector2 offset = Vector2Subtract(player, boss->position);
                 float distance = Vector2Length(offset);
                 if (distance <= COVEIRO_MELEE_RANGE &&
-                    Vector2DotProduct(offset, boss->attackDirection) >= distance * .42f &&
+                    Vector2DotProduct(offset, boss->attackDirection) >= distance * COVEIRO_MELEE_ARC_DOT &&
                     MapHasClearPath(map, boss->position, player)) {
                     HitPlayer(group, dodging, health, (int)roundf(COVEIRO_MELEE_DAMAGE * boss->power), boss->position);
                 }
@@ -378,7 +380,7 @@ void CemeteryUpdateBoss(EnemyGroup *group, const Clearing *map, Enemy *boss, Vec
         boss->attackConnected = false;
         EmitSfxTimed(SFX_MELEE_WARN,boss->position,COVEIRO_MELEE_WINDUP);
         boss->guardianMelee = true;
-        boss->guardianMeleeCooldown = phaseTwo ? 1.25f : COVEIRO_MELEE_COOLDOWN;
+        boss->guardianMeleeCooldown = phaseTwo ? COVEIRO_MELEE_PHASE_TWO_COOLDOWN : COVEIRO_MELEE_COOLDOWN;
         boss->attackDirection = directions[boss->facing];
         Vector2 target = PredictBossTarget(map,boss->position,player,velocity,.18f);
         if (Vector2DistanceSqr(target,player) > .01f)
@@ -685,6 +687,10 @@ static void DrawCoveiroFallDust(Vector2 contact, float elapsed, float strength) 
 }
 
 void CemeteryDrawEnemies(const EnemyGroup *group, Vector2 player, bool foreground) {
+    if (!foreground) {
+        DrawBossMeleeWarning(&group->list[0], COVEIRO_MELEE_WINDUP,
+                             COVEIRO_MELEE_RANGE, COVEIRO_MELEE_ARC_DOT);
+    }
     for (int i = 0; i < ENEMY_COUNT; i++) {
         const Enemy *enemy = &group->list[i];
         if (enemy->state == ENEMY_ATTACK && enemy->coveiroBuried) continue;

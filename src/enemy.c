@@ -57,8 +57,8 @@
 #define GUARDIAN_CURSE_TILE_HEIGHT 320
 #define GUARDIAN_MELEE_RANGE 118.0f
 #define GUARDIAN_MELEE_PRESSURE_RANGE 132.0f
-#define GUARDIAN_MELEE_COOLDOWN 3.80f
-#define GUARDIAN_MELEE_ENRAGED_COOLDOWN 3.10f
+#define GUARDIAN_MELEE_COOLDOWN 3.50f
+#define GUARDIAN_MELEE_ENRAGED_COOLDOWN 2.80f
 #define GUARDIAN_MELEE_WINDUP .68f
 #define GUARDIAN_MELEE_ARC_DOT .70710678f
 #define GUARDIAN_MELEE_FPS 12.5f
@@ -3496,6 +3496,21 @@ static void DrawBoneLord(const EnemyGroup *group, const Enemy *boss) {
         0, tint);
 }
 
+void DrawBossMeleeWarning(const Enemy *boss, float windup, float range, float arcDot) {
+    if (boss->type != ENEMY_BOSS || boss->state != ENEMY_ATTACK ||
+        !boss->guardianMelee || boss->stateTime >= windup) return;
+
+    float heading = atan2f(boss->attackDirection.y, boss->attackDirection.x) * RAD2DEG;
+    float halfAngle = acosf(arcDot) * RAD2DEG;
+    float start = heading - halfAngle;
+    float end = heading + halfAngle;
+    float readiness = Clamp(boss->stateTime / windup, 0, 1);
+    DrawCircleSector(boss->position, range, start, end, 24,
+                     Fade(ORANGE, .16f + .20f * readiness));
+    DrawRing(boss->position, range - 3, range, start, end, 24,
+             Fade(GOLD, .55f + .35f * readiness));
+}
+
 void DrawEnemies(const EnemyGroup *group, Vector2 player, bool foreground) {
     if (group->list[0].necromancerForm) {
         DrawNecromancer(group,player,foreground);
@@ -3521,17 +3536,9 @@ void DrawEnemies(const EnemyGroup *group, Vector2 player, bool foreground) {
             DrawBoneShellGround(group);
         } else {
             const Enemy *guardian = &group->list[0];
-            if (guardian->type == ENEMY_BOSS && guardian->templarRole == TEMPLAR_NONE && guardian->state == ENEMY_ATTACK &&
-                guardian->guardianMelee && guardian->stateTime < GUARDIAN_MELEE_WINDUP) {
-                float heading = atan2f(guardian->attackDirection.y, guardian->attackDirection.x) * RAD2DEG;
-                float halfAngle = acosf(GUARDIAN_MELEE_ARC_DOT) * RAD2DEG;
-                float start = heading - halfAngle;
-                float end = heading + halfAngle;
-                float readiness = Clamp(guardian->stateTime / GUARDIAN_MELEE_WINDUP, 0, 1);
-                DrawCircleSector(guardian->position, GUARDIAN_MELEE_RANGE, start, end, 24,
-                                 Fade(ORANGE, .16f + .20f * readiness));
-                DrawRing(guardian->position, GUARDIAN_MELEE_RANGE - 3, GUARDIAN_MELEE_RANGE,
-                         start, end, 24, Fade(GOLD, .55f + .35f * readiness));
+            if (guardian->templarRole == TEMPLAR_NONE) {
+                DrawBossMeleeWarning(guardian, GUARDIAN_MELEE_WINDUP,
+                                     GUARDIAN_MELEE_RANGE, GUARDIAN_MELEE_ARC_DOT);
             }
         }
     }

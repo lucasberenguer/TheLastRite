@@ -1,5 +1,12 @@
 # Jogo PIF — continuidade entre computadores e chats
 
+## Recarga e aviso corpo a corpo dos chefes (11/12/2026)
+
+- **Implementado:** a recarga corpo a corpo do Guardião da Clareira é de 3,50 s na fase 1 e 2,80 s na fase 2. A do Coveiro é de 2,00 s na fase 1 e 1,65 s na fase 2. A contagem começa no início da preparação do golpe.
+- **Implementado:** a pazada do Coveiro usa o mesmo aviso de chão do Guardião, com preenchimento laranja e borda dourada. O setor acompanha a direção, o alcance e a abertura da pazada durante os 0,30 s de preparação.
+- **Validação:** build Release em `out/review/balanceamento/JogoPiF.exe`. Os testes `enemy_audit` e `clearing_encounter` passaram.
+- **Pendente:** conferir a legibilidade do novo aviso em partida.
+
 ## Indicadores de dano e atributos (09/12/2026)
 
 - **Implementado:** perder PV em combate dispara um pulso vermelho nas bordas. A seta indica a direção de ataques cuja origem está fora da tela. Projéteis comuns e do Necromante guardam a origem do lançamento.

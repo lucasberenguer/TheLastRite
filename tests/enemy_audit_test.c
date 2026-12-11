@@ -474,7 +474,7 @@ static void CheckGuardianClosePressure(Clearing *map, EnemyGroup *group) {
             UpdateEnemies(group,map,player,.01f,false,&health,100);
             assert(boss->state == ENEMY_ATTACK && boss->guardianMelee);
         }
-        float interval = phase ? 3.10f : 3.80f;
+        float interval = phase ? 2.80f : 3.50f;
         assert(fabsf(boss->guardianMeleeCooldown-interval) < .01f);
         UpdateEnemies(group,map,player,.69f,false,&health,100);
         assert(health == 74);
@@ -1035,6 +1035,7 @@ int main(void) {
     group.playerHitCooldown=0;health=100;
     UpdateEnemies(&group,&map,target,.01f,false,&health,100);
     assert(coveiro->state==ENEMY_ATTACK && coveiro->guardianMelee && coveiro->facing==3);
+    assert(fabsf(coveiro->guardianMeleeCooldown - 1.65f) < .01f);
     assert(CemeteryAnimationPose(coveiro).atlas==CEM_BOSS_MELEE && CemeteryAnimationPose(coveiro).frame==0);
     UpdateEnemies(&group,&map,target,.28f,false,&health,100);
     assert(health==100 && !coveiro->attackConnected);
