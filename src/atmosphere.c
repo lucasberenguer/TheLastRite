@@ -56,6 +56,11 @@ typedef struct {
     Emitter emitters[EMITTERS];
     Rectangle vegetation[VEGETATION];
     SurfaceEffect flames[FLAMES], reflections[REFLECTIONS];
+    Vector4 puddles[SCENE_PUDDLE_LIMIT];
+    unsigned playerShadowColor;
+    float playerShadowLength, playerShadowOpacity;
+    int playerLocalLights;
+    float playerLocalGain;
     int gustCount;
     unsigned gustColors[2];
     bool sky, centerFog;
@@ -111,7 +116,7 @@ static void InitLightingShaders(void) {
         "float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n"
         "void main(){\n"
         " vec2 uv=fragTexCoord; vec4 base=texture(texture0,uv);\n"
-        " if(kind==0 || kind==6){\n"
+        " if(kind==0 || kind>=6){\n"
         "  float weight=0.;\n"
         "  for(int i=0;i<8;i++){ vec4 r=zones[i]; vec2 t=(uv-r.xy)/max(r.zw,vec2(.001));\n"
         "   vec2 edge=smoothstep(vec2(0.),vec2(.15),min(t,1.-t));\n"
@@ -121,11 +126,12 @@ static void InitLightingShaders(void) {
         "  float row=floor(uv.y*dimensions.y/3.);\n"
         "  float wave=sin(clock*2.8+row*.076+uv.x*43.)+.45*sin(clock*1.7-row*.17);\n"
         "  float shift=clamp(floor(wave*4.8*weight*plant+.5),-3.,3.);\n"
-        "  if(kind==6){\n"
+        "  if(kind>=6){\n"
         "   float gust=pow(max(0.,sin(clock*.78+uv.x*2.4)),3.);\n"
         "   float leafMask=smoothstep(.01,.10,base.g-base.r*.85-base.b*.30);\n"
         "   float bend=(sin(clock*1.7+row*.047+uv.x*22.)*.9+gust*2.7);\n"
-        "   shift=floor(clamp(bend*weight*(.22+leafMask*1.7),-5.,5.)+.5); }\n"
+        "   float flex=kind==7 ? .34+smoothstep(.10,.46,base.b)*.58 : .22+leafMask*1.7;\n"
+        "   shift=floor(clamp(bend*weight*flex,-5.,5.)+.5); }\n"
         "  finalColor=texture(texture0,uv+vec2(shift/dimensions.x,0.)); return; }\n"
         " vec2 pixel=(floor(uv*dimensions/2.)*2.+1.)/dimensions;\n"
         " vec2 p=(pixel-region.xy)/region.zw;\n"
@@ -258,7 +264,8 @@ void InitAtmosphere(void) {
         "void main(){\n"
         " float coverage=smoothstep(.28,.83,texture(texture0,fragTexCoord).a);\n"
         " float fade=1.-.40*smoothstep(12.,96.,height);\n"
-        " finalColor=vec4(fragColor.rgb,fragColor.a*coverage*fade);}\n";
+        " float alpha=fragColor.a*coverage*fade;\n"
+        " finalColor=vec4(fragColor.rgb*alpha,alpha);}\n";
     atmosphere.playerShadowShader = LoadShaderFromMemory(shadowVertex,shadowFragment);
     atmosphere.shadowFeet = GetShaderLocation(atmosphere.playerShadowShader,"feet");
     atmosphere.shadowAxis = GetShaderLocation(atmosphere.playerShadowShader,"axis");
@@ -368,18 +375,13 @@ void SetAtmosphereLighting(bool enabled) {
 }
 
 void CollectAtmosphereSurfaces(const Clearing *map, SceneLights *scene) {
-    if (ClearingMapId(map) != 0) return;
-    static const Vector4 pools[SCENE_PUDDLE_LIMIT] = {
-        {.264f,.453f,.031f,.020f}, {.381f,.554f,.025f,.016f},
-        {.619f,.662f,.042f,.023f}, {.782f,.585f,.031f,.018f},
-        {.428f,.876f,.029f,.017f}
-    };
-    for (int i = 0; i < SCENE_PUDDLE_LIMIT; i++) {
-        Vector4 p = pools[i];
+    const AtmosphereConfig *config = &configs[ClearingMapId(map)];
+    for (int i = 0; i < SCENE_PUDDLE_LIMIT && config->puddles[i].z > 0; i++) {
+        Vector4 p = config->puddles[i];
         scene->puddles[i] = (Vector4){p.x*map->background.width,p.y*map->background.height,
                                     p.z*map->background.width,p.w*map->background.height};
+        scene->puddleCount++;
     }
-    scene->puddleCount = SCENE_PUDDLE_LIMIT;
     scene->waterTime = atmosphere.reduced ? 0.0f : atmosphere.time;
 }
 
@@ -476,10 +478,13 @@ static void DrawGusts(Vector2 size, bool foreground) {
     }
 }
 
-static void DrawClearingLeaves(Vector2 size, bool flying) {
-    if (atmosphere.map != 0 || !(atmosphere.flags & PARTICLE) || atmosphere.reduced) return;
-    const int count = atmosphere.quality == 0 ? 15 : 26;
-    const unsigned palette[] = {0x96934b,0xc4a356,0xb77c46,0x6e823a};
+static void DrawFallingLeaves(Vector2 size, bool flying) {
+    if (atmosphere.map > 1 || !(atmosphere.flags & PARTICLE) || atmosphere.reduced) return;
+    bool cemetery = atmosphere.map == 1;
+    int count = cemetery ? 14 : 26;
+    if (atmosphere.quality == 0) count = cemetery ? 8 : 15;
+    const unsigned palettes[2][4] = {{0x96934b,0xc4a356,0xb77c46,0x6e823a},
+                                     {0x956a5c,0xb39278,0x866375,0x77617a}};
     for (int i = 0; i < count; i++) {
         float cycle = floorf((atmosphere.time + i*1.73f) / 12.0f);
         float age = fmodf(atmosphere.time + i*1.73f,12.0f);
@@ -490,6 +495,10 @@ static void DrawClearingLeaves(Vector2 size, bool flying) {
         float t = fminf(age/fall,1.0f);
         float sourceX = .13f + .66f*(.5f + .5f*sinf(seed));
         float sourceY = .16f + .40f*(.5f + .5f*cosf(seed*1.31f));
+        if (cemetery) {
+            sourceX = (i%2 ? .56f : .08f) + .22f*(.5f+.5f*sinf(seed));
+            sourceY = .12f + .37f*(.5f+.5f*cosf(seed*1.31f));
+        }
         float swell = .5f + .5f*sinf(t*PI + seed);
         float x = sourceX + t*(.055f+.076f*swell) + .012f*sinf(t*8.f+seed);
         float y = sourceY + t*(.16f+.13f*(i%4)/3.f) + .012f*sinf(t*10.f+seed);
@@ -497,7 +506,7 @@ static void DrawClearingLeaves(Vector2 size, bool flying) {
         int frame = (int)(fminf(age,fall)*5.0f+i)%4;
         float fade = fminf(age*2,1.f)*(1.0f-Clamp((landing-2.8f)/.8f,0,1));
         Color shade = Paint(0x25291b,fade*.42f);
-        Color leaf = Paint(palette[i%4],fade*(flying?.85f:.65f));
+        Color leaf = Paint(palettes[cemetery][i%4],fade*(flying?.85f:.65f));
         if (!flying) DrawRectangle(px-1,py+2,7,2,shade);
         DrawRectangle(px,py,frame==1 ? 3 : 6,frame==3 ? 3 : 2,leaf);
         if (frame!=1) DrawRectangle(px+2,py+(frame==2?-2:1),3,2,leaf);
@@ -511,7 +520,7 @@ void DrawAtmosphereBelow(const Clearing *map) {
     if (atmosphere.flags & FOG)
         FogPass(map,0,atmosphere.config.fog,atmosphere.config.mist);
     DrawGusts((Vector2){map->background.width,map->background.height},false);
-    DrawClearingLeaves((Vector2){map->background.width,map->background.height},false);
+    DrawFallingLeaves((Vector2){map->background.width,map->background.height},false);
 }
 
 static void Stamp(Texture2D texture, Vector2 point, float width, float height,
@@ -566,29 +575,54 @@ void DrawAtmosphereShadow(const Clearing *map, Vector2 feet, float radius) {
           atan2f(direction.y,direction.x)*RAD2DEG,Paint(0x211529,.42f));
 }
 
-static Vector2 ClearingPlayerShadowDirection(const Clearing *map, Vector2 feet) {
+static Vector2 PlayerShadowDirection(const Clearing *map, Vector2 feet) {
     Vector2 size = {map->background.width,map->background.height};
-    Vector2 sun = Vector2Multiply(atmosphere.config.rays[0].from,size);
-    Vector2 away = Vector2Subtract(feet,sun);
+    const AtmosphereConfig *config = &atmosphere.config;
+    Vector2 origin = config->rays[0].strength > 0 ? config->rays[0].from : config->shadow;
+    Vector2 away = Vector2Subtract(feet,Vector2Multiply(origin,size));
     if (Vector2LengthSqr(away) < 1.0f) return (Vector2){0,1};
     return Vector2Normalize(away);
 }
 
-void DrawClearingPlayerShadow(const Clearing *map, Vector2 feet, Texture2D sprite, Rectangle source,
+bool MapHasPlayerSilhouette(const Clearing *map) {
+    return configs[ClearingMapId(map)].playerShadowLength > 0;
+}
+
+static float PlayerLocalLightFill(const Clearing *map, Vector2 feet) {
+    if (!LayerEnabled(LIGHT)) return 0.0f;
+    Vector2 size = {map->background.width,map->background.height};
+    float fill = 0;
+    for (int i = 0; i < atmosphere.config.playerLocalLights; i++) {
+        const Light *light = &atmosphere.config.lights[i];
+        Vector2 base = Vector2Add(Vector2Multiply(light->at,size),(Vector2){0,12});
+        float distance = Vector2Distance(feet,base);
+        float reach = light->radius*size.x*1.35f;
+        float t = Clamp(1.0f-distance/reach,0,1);
+        fill = fmaxf(fill,t*t*(3.0f-2.0f*t));
+    }
+    return fill;
+}
+
+void DrawAtmospherePlayerShadow(const Clearing *map, Vector2 feet, Texture2D sprite, Rectangle source,
                               Rectangle destination, Vector2 origin, float rotation, float lift) {
     if (!(atmosphere.flags & SHADOW)) return;
-    const unsigned shadowColor = 0x172318;
-    Stamp(atmosphere.shadow,feet,31+lift*9,12+lift*4,0,Paint(shadowColor,.56f-lift*.26f));
+    unsigned shadowColor = atmosphere.config.playerShadowColor;
+    float localFill = PlayerLocalLightFill(map,feet);
+    Stamp(atmosphere.shadow,feet,31+lift*9,12+lift*4,0,
+          Paint(shadowColor,(.56f-lift*.26f)*(1.0f-.32f*localFill)));
     if (atmosphere.shadowFeet < 0 || !sprite.id) return;
 
-    Vector2 direction = ClearingPlayerShadowDirection(map,feet);
-    float length = 1.34f+lift*.12f;
+    Vector2 direction = PlayerShadowDirection(map,feet);
+    float length = atmosphere.config.playerShadowLength+lift*.12f;
     Vector4 axis = {direction.x*length,direction.y*length,-direction.y*.84f,direction.x*.84f};
     Shader shader = atmosphere.playerShadowShader;
     BeginShaderMode(shader);
+    BeginBlendMode(BLEND_MULTIPLIED);
     SetShaderValue(shader,atmosphere.shadowFeet,&feet,SHADER_UNIFORM_VEC2);
     SetShaderValue(shader,atmosphere.shadowAxis,&axis,SHADER_UNIFORM_VEC4);
-    DrawTexturePro(sprite,source,destination,origin,rotation,Paint(shadowColor,.61f-lift*.21f));
+    DrawTexturePro(sprite,source,destination,origin,rotation,
+                   Paint(shadowColor,(atmosphere.config.playerShadowOpacity-lift*.21f)*(1.0f-.68f*localFill)));
+    EndBlendMode();
     EndShaderMode();
 }
 
@@ -637,7 +671,8 @@ void DrawAtmosphereBackground(const Clearing *map, int bossPhase) {
         SetShaderValueV(shader,atmosphere.surfaceZones,zones,SHADER_UNIFORM_VEC4,VEGETATION);
         for (int i=0;i<VEGETATION && config->vegetation[i].width>0;i++) {
             Rectangle r=config->vegetation[i];
-            DrawSurface(map,atmosphere.map==0 ? 6 : 0,(Vector2){r.x+r.width*.5f,r.y+r.height*.5f},
+            int windKind = atmosphere.map <= 1 ? 6+atmosphere.map : 0;
+            DrawSurface(map,windKind,(Vector2){r.x+r.width*.5f,r.y+r.height*.5f},
                         (Vector2){r.width*.5f,r.height*.5f},time,WHITE);
         }
     }
@@ -688,7 +723,7 @@ void DrawAtmosphereBackground(const Clearing *map, int bossPhase) {
     EndShaderMode();
 }
 
-void BeginAtmosphereActors(const Clearing *map) {
+static void BeginActorLighting(const Clearing *map, bool player) {
     if (atmosphere.actorCount < 0 || !atmosphere.config.mist || !LayerEnabled(LIGHT)) return;
     float lights[LIGHTS][4], colors[LIGHTS][4];
     float w=map->background.width,h=map->background.height;
@@ -699,6 +734,10 @@ void BeginAtmosphereActors(const Clearing *map) {
         lights[count][0]=l->at.x*w; lights[count][1]=l->at.y*h;
         lights[count][2]=l->radius*w;
         lights[count][3]=LightStrength(l,atmosphere.time,i,atmosphere.bossPhase);
+        if (player && i < atmosphere.config.playerLocalLights) {
+            lights[count][2] *= 1.35f;
+            lights[count][3] *= atmosphere.config.playerLocalGain;
+        }
         colors[count][0]=c.r/255.f; colors[count][1]=c.g/255.f;
         colors[count][2]=c.b/255.f; colors[count][3]=1;
         count++;
@@ -709,6 +748,14 @@ void BeginAtmosphereActors(const Clearing *map) {
         SetShaderValueV(atmosphere.actorShader,atmosphere.actorColors,colors,SHADER_UNIFORM_VEC4,count);
     }
     SetShaderValue(atmosphere.actorShader,atmosphere.actorCount,&count,SHADER_UNIFORM_INT);
+}
+
+void BeginAtmosphereActors(const Clearing *map) {
+    BeginActorLighting(map,false);
+}
+
+void BeginAtmospherePlayer(const Clearing *map) {
+    BeginActorLighting(map,true);
 }
 
 void EndAtmosphereActors(void) {
@@ -775,7 +822,7 @@ void DrawAtmosphereAbove(const Clearing *map) {
         if (LayerEnabled(RAY)) DrawParticles(size,true);
     }
     DrawGusts(size,true);
-    DrawClearingLeaves(size,true);
+    DrawFallingLeaves(size,true);
     if ((atmosphere.flags & FIRE) && !atmosphere.reduced) {
         for (int i=0;i<FLAMES && atmosphere.config.flames[i].width>0;i++) {
             const SurfaceEffect *f=&atmosphere.config.flames[i];

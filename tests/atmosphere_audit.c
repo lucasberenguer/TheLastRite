@@ -57,7 +57,7 @@ static double Sample(RenderTexture2D target, const Clearing *map, int flags,
     return diff;
 }
 
-static Image RenderClearingWater(const Clearing *map, SceneLights scene, Color marker, bool shadow) {
+static Image RenderWater(const Clearing *map, SceneLights scene, Color marker, bool shadow) {
     float zoom=fminf(WIDTH/(float)map->background.width,HEIGHT/(float)map->background.height);
     Camera2D camera={{WIDTH*.5f,HEIGHT*.5f},{map->background.width*.5f,map->background.height*.5f},0,zoom};
     Vector4 pool=scene.puddles[2];
@@ -69,7 +69,7 @@ static Image RenderClearingWater(const Clearing *map, SceneLights scene, Color m
     Vector2 feet={pool.x-1,pool.y-25};
     Rectangle source={0,0,64,80};
     Rectangle destination={feet.x-32,feet.y-76,64,80};
-    if (shadow) DrawClearingPlayerShadow(map,feet,hero,source,destination,(Vector2){0},0,0);
+    if (shadow) DrawAtmospherePlayerShadow(map,feet,hero,source,destination,(Vector2){0},0,0);
     CaptureWorldGround(&scene);
     DrawTexturePro(hero,source,destination,(Vector2){0},0,WHITE);
     if (marker.a) {
@@ -91,25 +91,31 @@ static int CheckClearingWater(void) {
     AdvanceAtmosphere(2.7f,true);
     SceneLights scene={0};
     CollectAtmosphereSurfaces(&map,&scene);
-    Image wet=RenderClearingWater(&map,scene,BLANK,true);
+    Image wet=RenderWater(&map,scene,BLANK,true);
     SceneLights dryScene=scene;
     dryScene.puddleCount=0;
-    Image dry=RenderClearingWater(&map,dryScene,BLANK,true);
-    Image red=RenderClearingWater(&map,scene,RED,false);
-    Image blue=RenderClearingWater(&map,scene,SKYBLUE,false);
-    Image dryRed=RenderClearingWater(&map,dryScene,RED,false);
-    Image noShadow=RenderClearingWater(&map,dryScene,BLANK,false);
-    double water=Difference(dry,wet,(Rectangle){.584f,.643f,.072f,.037f});
-    double reflection=Difference(red,blue,(Rectangle){.600f,.650f,.011f,.014f});
-    double covered=Difference(red,dryRed,(Rectangle){.628f,.659f,.007f,.005f});
-    double outside=Difference(dry,wet,(Rectangle){.66f,.40f,.08f,.13f});
-    double silhouette=Difference(dry,noShadow,(Rectangle){.585f,.655f,.055f,.074f});
-    double aboveFeet=Difference(dry,noShadow,(Rectangle){.555f,.520f,.045f,.035f});
+    Image dry=RenderWater(&map,dryScene,BLANK,true);
+    Image red=RenderWater(&map,scene,RED,false);
+    Image blue=RenderWater(&map,scene,SKYBLUE,false);
+    Image dryRed=RenderWater(&map,dryScene,RED,false);
+    Image noShadow=RenderWater(&map,dryScene,BLANK,false);
+    Vector4 pool=scene.puddles[2];
+    float x=pool.x/map.background.width, y=pool.y/map.background.height;
+    double water=Difference(dry,wet,(Rectangle){x-.035f,y-.019f,.072f,.037f});
+    double reflection=Difference(red,blue,(Rectangle){x-.019f,y-.012f,.011f,.014f});
+    double covered=Difference(red,dryRed,(Rectangle){x+.009f,y-.003f,.007f,.005f});
+    double outside=Difference(dry,wet,(Rectangle){.58f,.64f,.08f,.045f});
+    Vector2 feet={pool.x-1,pool.y-25};
+    Vector2 axis=PlayerShadowDirection(&map,feet);
+    Vector2 tip=Vector2Add(feet,Vector2Scale(axis,66));
+    double silhouette=Difference(dry,noShadow,(Rectangle){tip.x/map.background.width-.022f,
+                                                         tip.y/map.background.height-.027f,.044f,.054f});
+    double aboveFeet=Difference(dry,noShadow,(Rectangle){x-.064f,y-.142f,.045f,.035f});
     Vector2 sun=Vector2Multiply(atmosphere.config.rays[0].from,
                                (Vector2){map.background.width,map.background.height});
-    Vector2 left=ClearingPlayerShadowDirection(&map,Vector2Add(sun,(Vector2){-200,250}));
-    Vector2 right=ClearingPlayerShadowDirection(&map,Vector2Add(sun,(Vector2){200,250}));
-    Vector2 center=ClearingPlayerShadowDirection(&map,Vector2Add(sun,(Vector2){0,250}));
+    Vector2 left=PlayerShadowDirection(&map,Vector2Add(sun,(Vector2){-200,250}));
+    Vector2 right=PlayerShadowDirection(&map,Vector2Add(sun,(Vector2){200,250}));
+    Vector2 center=PlayerShadowDirection(&map,Vector2Add(sun,(Vector2){0,250}));
     bool followsSun=left.x<0 && right.x>0 && left.y>0 && right.y>0 &&
                     Vector2Equals(center,(Vector2){0,1});
     printf("Clearing water: ground %.2f, live reflection %.2f, foreground %.2f, outside %.2f, "
@@ -122,8 +128,113 @@ static int CheckClearingWater(void) {
     UnloadImage(dryRed);
     UnloadImage(noShadow);
     UnloadClearing(&map);
-    return !(water>3.0 && reflection>3.0 && covered<1.0 && outside<1.0 &&
+    return !(scene.puddleCount==4 && water>3.0 && reflection>3.0 && covered<1.0 && outside<1.0 &&
              silhouette>3.0 && aboveFeet<silhouette*.12 && followsSun);
+}
+
+static Image RenderWarmLight(const Clearing *map, Camera2D camera, Vector2 feet, bool lit) {
+    SceneLights scene={0};
+    BeginWorldFrame();
+    ClearBackground(BLACK);
+    BeginMode2D(camera);
+    DrawAtmosphereBackground(map,1);
+    DrawAtmosphereBelow(map);
+    Rectangle source={0,0,64,80}, destination={feet.x-32,feet.y-76,64,80};
+    SetAtmosphereLighting(lit);
+    DrawAtmospherePlayerShadow(map,feet,hero,source,destination,(Vector2){0},0,0);
+    BeginAtmospherePlayer(map);
+    DrawTexturePro(hero,source,destination,(Vector2){0},0,WHITE);
+    EndAtmosphereActors();
+    SetAtmosphereLighting(true);
+    DrawAtmosphereAbove(map);
+    EndMode2D();
+    DrawWorldFrame(camera,&scene);
+    Image frame=LoadImageFromScreen();
+    EndGameFrame();
+    return frame;
+}
+
+static double LightGain(Image lit, Image unlit, Vector2 center, int halfSize) {
+    int sum=0;
+    for (int y=(int)center.y-halfSize; y<(int)center.y+halfSize; y++)
+        for (int x=(int)center.x-halfSize; x<(int)center.x+halfSize; x++) {
+            Color a=GetImageColor(lit,x,y), b=GetImageColor(unlit,x,y);
+            sum += a.r+a.g+a.b-b.r-b.g-b.b;
+        }
+    return (double)sum/(12*halfSize*halfSize);
+}
+
+static int CheckWarmLight(int mapId) {
+    Clearing map={0};
+    if (!InitCampaignMap(&map,mapId)) return 5;
+    LoadMapAtmosphere(mapId);
+    AdvanceAtmosphere(2.7f,true);
+    Vector2 size={map.background.width,map.background.height};
+    SceneLights surfaces={0};
+    CollectAtmosphereSurfaces(&map,&surfaces);
+    Vector2 offset=map.village ? (Vector2){-62,62} : (Vector2){39,29};
+    Vector2 near=Vector2Add(Vector2Multiply(atmosphere.config.lights[0].at,size),offset);
+    float fill=PlayerLocalLightFill(&map,near);
+    float farFill=PlayerLocalLightFill(&map,Vector2Scale(size,.5f));
+    Camera2D camera={{WIDTH*.5f,HEIGHT*.5f},Vector2Scale(size,.5f),0,fminf(WIDTH/size.x,HEIGHT/size.y)};
+    Image lit=RenderWarmLight(&map,camera,near,true);
+    Image unlit=RenderWarmLight(&map,camera,near,false);
+    Vector2 body=GetWorldToScreen2D(Vector2Add(near,(Vector2){0,-48}),camera);
+    Vector2 cast=Vector2Add(near,Vector2Scale(PlayerShadowDirection(&map,near),48));
+    double actorGain=LightGain(lit,unlit,body,8);
+    double shadowGain=LightGain(lit,unlit,GetWorldToScreen2D(cast,camera),5);
+    printf("Map %d warm light: player gain %.2f, shadow gain %.2f, near %.2f, far %.2f\n",
+           mapId,actorGain,shadowGain,fill,farFill);
+    const char *name=map.village ? "vila-luz-da-forja" : "cemiterio-luz-das-velas";
+    ExportImage(lit,TextFormat("%s/%s.png",output,name));
+    UnloadImage(lit);
+    UnloadImage(unlit);
+    UnloadClearing(&map);
+    return !(surfaces.puddleCount==0 && fill>.38f && farFill==0 && actorGain>3 && shadowGain>1.5);
+}
+
+static int CheckCampaignLighting(void) {
+    enum { FIRST_MAP=3, CELL_W=640, CELL_H=360 };
+    const Vector2 offsets[]={{48,65},{-40,49},{55,62},{-45,67},{46,55},{48,63}};
+    const int localLights[]={0,0,0,0,1,1};
+    Image overview=GenImageColor(CELL_W*3,CELL_H*2,BLACK);
+    int failures=0;
+    for (int i=0;i<6;i++) {
+        int id=FIRST_MAP+i;
+        Clearing map={0};
+        if (!InitCampaignMap(&map,id)) { failures++; continue; }
+        LoadMapAtmosphere(id);
+        AdvanceAtmosphere(2.7f,true);
+        Vector2 size={map.background.width,map.background.height};
+        Vector2 source=Vector2Multiply(atmosphere.config.lights[localLights[i]].at,size);
+        Vector2 near=Vector2Add(source,offsets[i]);
+        if (!FindFreeMapPosition(&map,near,&near)) {
+            UnloadClearing(&map);
+            failures++;
+            continue;
+        }
+        SceneLights surfaces={0};
+        CollectAtmosphereSurfaces(&map,&surfaces);
+        float fill=PlayerLocalLightFill(&map,near);
+        Camera2D camera={{WIDTH*.5f,HEIGHT*.5f},Vector2Scale(size,.5f),0,fminf(WIDTH/size.x,HEIGHT/size.y)};
+        Image lit=RenderWarmLight(&map,camera,near,true);
+        Image unlit=RenderWarmLight(&map,camera,near,false);
+        Vector2 body=GetWorldToScreen2D(Vector2Add(near,(Vector2){0,-44}),camera);
+        Vector2 tip=Vector2Add(near,Vector2Scale(PlayerShadowDirection(&map,near),40));
+        double actorGain=LightGain(lit,unlit,body,8);
+        double shadowGain=LightGain(lit,unlit,GetWorldToScreen2D(tip,camera),6);
+        printf("Map %d local light: player %.2f, shadow %.2f, fill %.2f\n",id,actorGain,shadowGain,fill);
+        if (!MapHasPlayerSilhouette(&map) || surfaces.puddleCount || fill<.21f || actorGain<2 || shadowGain<.50f)
+            failures++;
+        ImageDraw(&overview,lit,(Rectangle){0,0,WIDTH,HEIGHT},
+                  (Rectangle){(i%3)*CELL_W,(i/3)*CELL_H,CELL_W,CELL_H},WHITE);
+        UnloadImage(lit);
+        UnloadImage(unlit);
+        UnloadClearing(&map);
+    }
+    if (!ExportImage(overview,TextFormat("%s/iluminacao-campanha.png",output))) failures++;
+    UnloadImage(overview);
+    return failures!=0;
 }
 
 int main(int argc, char **argv) {
@@ -133,9 +244,12 @@ int main(int argc, char **argv) {
     InitAtmosphere();
     if (atmosphere.fogPass<0 || atmosphere.surfaceZones<0 || atmosphere.actorCount<0) return 3;
     MakeDirectory(output);
-    if (argc==2 && !strcmp(argv[1],"--clearing-water")) {
+    if (argc==2 && (!strcmp(argv[1],"--clearing-water") || !strcmp(argv[1],"--cemetery-candles") ||
+                    !strcmp(argv[1],"--village-forge") || !strcmp(argv[1],"--campaign-lighting"))) {
         hero=LoadTexture("assets/protagonista.png");
-        int result=CheckClearingWater();
+        int result=!strcmp(argv[1],"--clearing-water") ? CheckClearingWater() :
+                   !strcmp(argv[1],"--campaign-lighting") ? CheckCampaignLighting() :
+                   CheckWarmLight(!strcmp(argv[1],"--village-forge") ? 2 : 1);
         UnloadTexture(hero);
         UnloadVideoFrame();
         UnloadAtmosphere();
@@ -157,13 +271,12 @@ int main(int argc, char **argv) {
     const Rectangle structures[]={
         [0]={.056f,.728f,.015f,.028f}, [1]={.067f,.094f,.014f,.020f},
         [2]={.041f,.242f,.012f,.026f}, [3]={.049f,.080f,.039f,.060f},
-        [5]={.050f,.076f,.038f,.057f}, [6]={.013f,.305f,.021f,.036f},
+        [4]={.064f,.078f,.038f,.056f}, [5]={.050f,.076f,.038f,.057f}, [6]={.013f,.305f,.021f,.036f},
         [7]={.055f,.157f,.009f,.040f}, [8]={.852f,.136f,.009f,.029f}
     };
     const float times[]={0,.5f,1.f,2.f};
     int failures=0;
     for (int id=0;id<=8;id++) {
-        if (id==4) continue;
         Clearing map={0};
         if (!InitCampaignMap(&map,id)) return 6;
         if (IsMapActorBlocked(&map,map.spawn)) failures++;

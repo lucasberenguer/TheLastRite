@@ -359,6 +359,8 @@ void CollectMapLights(const Clearing *map, bool altarOpen, float time, SceneLigh
     scene->ambient = (Vector2){.10f,.035f};
     if (map->boneland) {
         scene->ambient = (Vector2){.29f,.06f};
+        AddMapLantern(map,scene,.61f,.506f,144,flicker*.80f);
+        AddMapLantern(map,scene,.844f,.454f,104,flicker*.72f);
         // Bases das pedras e colunas pintadas no cenário (arte 1672×941).
         AddSceneCaster(scene,(Vector2){292,379},30,108,0,SCENE_PROP);
         AddSceneCaster(scene,(Vector2){1118,326},31,66,0,SCENE_PROP);
@@ -369,23 +371,33 @@ void CollectMapLights(const Clearing *map, bool altarOpen, float time, SceneLigh
         AddMapLantern(map,scene,.11f,.71f,110,flicker);
         AddMapLantern(map,scene,.63f,.86f,110,flicker);
         AddMapLantern(map,scene,.89f,.32f,120,flicker);
+        AddMapShadow(map,scene,.400f,.181f,25,99);
+        AddMapShadow(map,scene,.598f,.183f,25,99);
+        AddMapShadow(map,scene,.170f,.385f,18,61);
         AddMapShadow(map,scene,.089f,.650f,17,53);
         AddMapShadow(map,scene,.171f,.767f,18,63);
+        AddMapShadow(map,scene,.675f,.707f,18,60);
         AddMapShadow(map,scene,.606f,.831f,18,61);
         AddMapShadow(map,scene,.846f,.340f,23,62);
     } else if (map->village) {
+        AddMapLantern(map,scene,.943f,.435f,190,flicker*1.35f);
         AddMapLantern(map,scene,.11f,.71f,175,flicker);
         AddMapLantern(map,scene,.91f,.76f,170,flicker);
         AddMapLantern(map,scene,.12f,.34f,125,flicker);
         AddMapShadow(map,scene,.072f,.754f,18,59);
         AddMapShadow(map,scene,.947f,.829f,23,68);
         AddMapShadow(map,scene,.146f,.406f,24,61);
+        AddMapShadow(map,scene,.865f,.475f,20,42);
+        AddMapShadow(map,scene,.155f,.661f,28,62);
+        AddMapShadow(map,scene,.742f,.444f,31,43);
     } else if (map->chapel) {
         AddSceneLight(scene,map->pedestal,235,.34f,(Vector3){1.0f,.86f,.54f});
         AddMapLantern(map,scene,.27f,.25f,100,flicker);
         AddMapLantern(map,scene,.72f,.25f,100,flicker);
         AddMapShadow(map,scene,.361f,.295f,22,83);
         AddMapShadow(map,scene,.624f,.295f,22,83);
+        AddMapShadow(map,scene,.303f,.667f,24,69);
+        AddMapShadow(map,scene,.697f,.667f,24,69);
     } else if (map->basement) {
         AddMapLantern(map,scene,.42f,.28f,145,flicker);
         AddMapLantern(map,scene,.58f,.28f,145,flicker);
@@ -396,11 +408,16 @@ void CollectMapLights(const Clearing *map, bool altarOpen, float time, SceneLigh
         AddMapShadow(map,scene,.218f,.795f,23,66);
         AddMapShadow(map,scene,.782f,.795f,23,66);
     } else if (map->invertedChapel) {
-        AddSceneLight(scene,map->pedestal,230,.28f,(Vector3){1.0f,.28f,.43f});
+        AddSceneLight(scene,map->pedestal,230,.28f,(Vector3){.69f,.33f,1.0f});
+        AddSceneLight(scene,(Vector2){map->background.width*.717f,map->background.height*.257f},
+                      102,flicker*.73f,(Vector3){.50f,.42f,1.0f});
         AddMapShadow(map,scene,.361f,.295f,22,83);
         AddMapShadow(map,scene,.624f,.295f,22,83);
+        AddMapShadow(map,scene,.303f,.667f,24,69);
+        AddMapShadow(map,scene,.697f,.667f,24,69);
     } else if (map->templarField) {
         scene->ambient = (Vector2){.21f,.05f};
+        AddMapLantern(map,scene,.50f,.18f,225,flicker*1.20f);
         const Vector2 left = {map->background.width*.095f,map->background.height*.83f};
         const Vector2 right = {map->background.width*.905f,left.y};
         AddSceneLight(scene,left,190,flicker,violet);
@@ -603,7 +620,7 @@ static const Rectangle chapelOverhangs[] = {
     {363, 357, 51, 138}, {357, 492, 51, 150},
     {869, 357, 51, 138}, {873, 492, 51, 151},
     {1073, 348, 51, 143}, {1075, 491, 52, 151},
-    {580, 264, 121, 56}
+    {580, 264, 121, 56}, {565, 573, 150, 130}
 };
 
 static const Rectangle basementOverhangs[] = {
@@ -635,8 +652,8 @@ void DrawClearingForeground(const Clearing *clearing, Vector2 feet) {
     if (clearing->chapel || clearing->invertedChapel) {
         overhangs = chapelOverhangs;
         count = sizeof(chapelOverhangs)/sizeof(chapelOverhangs[0]);
-        /* The last rectangle is the altar, shared only by the normal chapel. */
-        if (clearing->invertedChapel) count--;
+        /* The altar and entrance arch use the normal chapel's silhouette. */
+        if (clearing->invertedChapel) count -= 2;
     } else if (clearing->basement) {
         overhangs = basementOverhangs;
         count = sizeof(basementOverhangs)/sizeof(basementOverhangs[0]);
