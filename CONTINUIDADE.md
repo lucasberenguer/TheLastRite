@@ -1,5 +1,12 @@
 # Jogo PIF — continuidade entre computadores e chats
 
+## Invulnerabilidade após o dash (11/12/2026)
+
+- **Implementado:** o jogador fica protegido de ataques durante o dash e por mais 0,15 s a partir do fim do movimento, inclusive quando um obstáculo encerra o dash antes dos 0,36 s. Um dash completo dá até 0,51 s de proteção.
+- **Implementado:** a janela adicional afeta a proteção contra ataques. O jogador já pode voltar a andar e atacar nesse intervalo, e a recarga segue a regra anterior.
+- **Validação:** build Release em `out/review/balanceamento/JogoPiF.exe`. Os testes `enemy_audit` e `clearing_encounter` passaram.
+- **Pendente:** conferir a janela adicional em partida, especialmente ao terminar o dash dentro de uma área de ataque.
+
 ## Recarga e aviso corpo a corpo dos chefes (11/12/2026)
 
 - **Implementado:** a recarga corpo a corpo do Guardião da Clareira é de 3,50 s na fase 1 e 2,80 s na fase 2. A do Coveiro é de 2,00 s na fase 1 e 1,65 s na fase 2. A contagem começa no início da preparação do golpe.

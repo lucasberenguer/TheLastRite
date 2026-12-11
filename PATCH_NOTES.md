@@ -12,7 +12,8 @@
 | Multiplicador de dano inicial | `1.0x` | `NewRunProgress()` (`damage`) | `src/run_progress.h` |
 | Velocidade de movimento base | `204.0 px/s` | `NewRunProgress()` (`speed`) | `src/run_progress.h` |
 | Velocidade da esquiva (dash) | `460.0 px/s` | `dodgeSpeed` | `src/game.c` |
-| Duração da esquiva (invulnerável) | `0.36 s` | `dodgeDuration` | `src/game.c` |
+| Duração do movimento da esquiva | Até `0.36 s` | `dodgeDuration` | `src/game.c` |
+| Invulnerabilidade da esquiva | Durante o movimento e por mais `0.15 s` após o fim (até `0.51 s` no total) | `dodgeProtectionAfter` | `src/game.c` |
 | Recarga base da esquiva | `5.0 s` | `dodgeRecovery` | `src/game.c` |
 
 ---

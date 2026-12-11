@@ -302,8 +302,10 @@ int main(void) {
     float playerSpeed = PLAYER_BASE_SPEED;
     const float dodgeSpeed = 460.0f;
     const float dodgeDuration = 0.36f;
+    const float dodgeProtectionAfter = 0.15f;
     const float dodgeRecovery = 5.0f;
     float dodgeRemaining = 0.0f;
+    float dodgeProtectionRemaining = 0.0f;
     float dodgeCooldown = 0.0f;
     Vector2 dodgeDirection = { 0.0f, 1.0f };
     int facing = 0; // 0: baixo, 1: cima, 2: esquerda, 3: direita
@@ -484,7 +486,7 @@ int main(void) {
                 encounter.progress.health=playerHealth;
                 ResetGun(&gun);
                 ResetBible(&bible);
-                dodgeRemaining=dodgeCooldown=katanaAttackRemaining=katanaAttackCooldown=0;
+                dodgeProtectionRemaining=dodgeRemaining=dodgeCooldown=katanaAttackRemaining=katanaAttackCooldown=0;
                 screen=2;
                 devTools.open=false;
             } else if (action==DEV_CLEAR_STAGE && inPractice) {
@@ -525,7 +527,7 @@ int main(void) {
                     playerSpeed=encounter.progress.speed;
                     ResetGun(&gun);
                     ResetBible(&bible);
-                    dodgeRemaining=dodgeCooldown=katanaAttackRemaining=katanaAttackCooldown=0;
+                    dodgeProtectionRemaining=dodgeRemaining=dodgeCooldown=katanaAttackRemaining=katanaAttackCooldown=0;
                     katanaAttackId=0;
                     walkTime=0;
                     walkLean=0;
@@ -600,6 +602,7 @@ int main(void) {
             if (screen == 2) {
                 player = clearing.spawn;
                 dodgeRemaining = 0.0f;
+                dodgeProtectionRemaining = 0.0f;
                 dodgeCooldown = 0.0f;
                 facing = walkFacing = 0;
                 walkTime = 0.0f;
@@ -681,6 +684,7 @@ int main(void) {
                 player = clearing.spawn;
                 playerHealth = playerMaxHealth;
                 dodgeRemaining = 0.0f;
+                dodgeProtectionRemaining = 0.0f;
                 dodgeCooldown = 0.0f;
                 facing = walkFacing = 0;
                 walkTime = 0.0f;
@@ -812,7 +816,7 @@ int main(void) {
                 revivalPending=false;
                 if (AnswerAngelRevival(&encounter,&revivalQuestion,choice,&playerHealth)) {
                     enemies.playerHitCooldown=fmaxf(enemies.playerHitCooldown,1.2f);
-                    dodgeRemaining=0;
+                    dodgeProtectionRemaining=dodgeRemaining=0;
                     continue;
                 }
                 revivalFailed=true;
@@ -911,7 +915,7 @@ int main(void) {
             ResetBible(&bible);
             katanaAttackRemaining=0;
             katanaAttackCooldown=0;
-            dodgeRemaining=0;
+            dodgeProtectionRemaining=dodgeRemaining=0;
         }
         if (encounter.phase==ENCOUNTER_IGRIS_CINEMATIC || encounter.phase==ENCOUNTER_IGRIS_AFTERMATH) {
             bool aftermath=encounter.phase==ENCOUNTER_IGRIS_AFTERMATH;
@@ -920,7 +924,7 @@ int main(void) {
             ResetGun(&gun);
             ResetBible(&bible);
             ClearEnemyAttacks(&enemies);
-            katanaAttackRemaining=katanaAttackCooldown=dodgeRemaining=dodgeCooldown=0;
+            katanaAttackRemaining=katanaAttackCooldown=dodgeProtectionRemaining=dodgeRemaining=dodgeCooldown=0;
             katanaShockwaveCooldown=0;
             memset(katanaShockwaves,0,sizeof(katanaShockwaves));
             float music=menu.audio.volume[AUDIO_MUSIC]/100.0f;
@@ -957,7 +961,7 @@ int main(void) {
                 guardianStory=VILLAGE_STORY_AFTERMATH;
                 ResetGun(&gun);
                 ResetBible(&bible);
-                katanaAttackRemaining=katanaAttackCooldown=dodgeRemaining=dodgeCooldown=0;
+                katanaAttackRemaining=katanaAttackCooldown=dodgeProtectionRemaining=dodgeRemaining=dodgeCooldown=0;
                 memset(katanaShockwaves,0,sizeof(katanaShockwaves));
                 if (InitVillageCutscene(&guardianIntro,menu.audio.volume[AUDIO_MUSIC]/100.0f,
                                          menu.audio.volume[AUDIO_EFFECTS]/100.0f))
@@ -976,7 +980,7 @@ int main(void) {
             ResetGun(&gun);
             ResetBible(&bible);
             ClearEnemyAttacks(&enemies);
-            katanaAttackRemaining=katanaAttackCooldown=dodgeRemaining=dodgeCooldown=0;
+            katanaAttackRemaining=katanaAttackCooldown=dodgeProtectionRemaining=dodgeRemaining=dodgeCooldown=0;
             memset(katanaShockwaves,0,sizeof(katanaShockwaves));
             StopGameMusic(&menu.audio);
             if (InitGuardianAftermath(&guardianIntro,passage,menu.audio.volume[AUDIO_MUSIC]/100.0f,
@@ -1006,7 +1010,7 @@ int main(void) {
             ResetGun(&gun);
             ResetBible(&bible);
             ClearEnemyAttacks(&enemies);
-            katanaAttackRemaining=katanaAttackCooldown=dodgeRemaining=dodgeCooldown=0;
+            katanaAttackRemaining=katanaAttackCooldown=dodgeProtectionRemaining=dodgeRemaining=dodgeCooldown=0;
             if ((clearing.cemetery || clearing.boneland) && GameMusicPlaying(&menu.audio)) {
                 BeginGameFrame();
                 ClearBackground(BLACK);
@@ -1086,7 +1090,7 @@ int main(void) {
                 if (!practice) SaveClearingCheckpoint(&nextProgress);
                 ResetGun(&gun);
                 ResetBible(&bible);
-                dodgeRemaining = katanaAttackRemaining = 0;
+                dodgeProtectionRemaining = dodgeRemaining = katanaAttackRemaining = 0;
                 katanaShockwaveCooldown = 0.0f;
                 memset(katanaShockwaves, 0, sizeof(katanaShockwaves));
                 entryFadeRemaining = entryFadeDuration;
@@ -1247,6 +1251,7 @@ int main(void) {
             facing = dodgeFacing;
             PlaySfx(SFX_DASH);
             dodgeRemaining = dodgeDuration;
+            dodgeProtectionRemaining = dodgeProtectionAfter;
             dodgeCooldown = dodgeRecovery;
             walkTime = 0.0f;
         }
@@ -1254,9 +1259,12 @@ int main(void) {
         walking = false;
         Vector2 previous = player;
         bool dodging = dodgeRemaining > 0.0f;
+        bool dodgeProtected = dodging || dodgeProtectionRemaining > 0.0f;
         float dodgePose = 0;
+        float timeOutsideDodge = deltaTime;
         if (dodging) {
             float activeTime = fminf(deltaTime, dodgeRemaining);
+            timeOutsideDodge -= activeTime;
             MoveNecromancerPlayer(&enemies, &clearing, &player,
                                   Vector2Scale(dodgeDirection, dodgeSpeed * activeTime));
             dodgeRemaining -= activeTime;
@@ -1268,6 +1276,7 @@ int main(void) {
             MoveNecromancerPlayer(&enemies, &clearing, &player,
                                   Vector2Scale(direction, playerSpeed * deltaTime));
         }
+        dodgeProtectionRemaining = fmaxf(0.0f, dodgeProtectionRemaining - timeOutsideDodge);
         Vector2 traveled = Vector2Subtract(player, previous);
         bool moving = Vector2LengthSqr(direction) > 0.0f;
         walking = !dodging && moving && Vector2LengthSqr(traveled) > 0.0001f;
@@ -1415,7 +1424,7 @@ int main(void) {
                 enemies.list[0].stateTime==0 && remainingVillagers==VILLAGE_HORDE_REINFORCEMENTS;
             enemies.practiceInvincible = encounter.practice && devTools.invincible;
             UpdateEnemies(&enemies, &clearing, player, deltaTime,
-                          dodging || enemies.practiceInvincible,
+                          dodgeProtected || enemies.practiceInvincible,
                           &playerHealth, playerMaxHealth);
             if (playerHealth > 0) {
                 ApplyIgrisGrab(&enemies,&clearing,&player,deltaTime);
