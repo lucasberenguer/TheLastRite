@@ -1,5 +1,34 @@
 # Jogo PIF — continuidade entre computadores e chats
 
+## Poças da Clareira (11/12/2026)
+
+- A poça maior no meio da área de combate foi retirada. As quatro poças ao redor continuam com reflexos em tempo real.
+
+## Integração da main (11/12/2026)
+
+- A cópia de trabalho avançou até `dfd3ff5`, que inclui o Guia dos Selos e os indicadores de dano de `bf4c959`. Foi reaplicada a revisão local de iluminação dos mapas e do arco da Capela. A versão dos indicadores publicada pela equipe é a usada na build.
+
+## Sobreposição do arco de entrada da Capela (07/12/2026)
+
+- A máscara recorta a pedra do arco inferior, incluindo as bases laterais, deixando o vão transparente. A Capela normal desenha esse recorte à frente quando os pés do jogador estão atrás da base. A sobreposição foi verificada pelo renderizador com o personagem atrás e à frente. Os testes de colisão e conectividade passaram.
+
+## Iluminação dinâmica em toda a campanha (07/12/2026)
+
+- A Capela usa vitral, altar e velas. O Porão usa as velas da escadaria e dos cantos. A Capela Invertida usa o ritual violeta e chamas frias. Terra dos Ossos, Campo dos Templários e arena do Necromante usam as brasas, a escadaria e o trono, respectivamente.
+- Todos os mapas usam a silhueta dos sprites para a sombra do protagonista. Perto de uma fonte local ele recebe a cor da luz e a sombra perde intensidade. Os ataques da pistola, da katana e da Bíblia iluminam o cenário. Só a Clareira tem poças com reflexos em tempo real.
+- A comparação visual dos seis mapas desta etapa fica em `out/review/audit/atmosfera/iluminacao-campanha.png`. O desempenho no arcade físico ainda precisa ser medido.
+
+## Luz da forja e das casas em Chã da Tristeza (07/12/2026)
+
+- A forja, as luzes das casas e o arco rúnico iluminam o protagonista quando ele se aproxima e suavizam a sombra. Na praça, a silhueta continua projetada na direção oposta à luz fria do alto à direita. A bigorna, a carroça e a mesa próximas ao fogo também entram no cálculo das sombras de luzes locais.
+- Os panos das barracas balançam de leve e a forja solta mais brasas. A arte base e as colisões foram preservadas. A captura fica em `out/review/audit/atmosfera/vila-luz-da-forja.png`.
+
+## Atmosfera e luz das velas no Cemitério (07/12/2026)
+
+- O Cemitério recebe rajadas leves nos galhos e folhas secas que voam e pousam. As poças com reflexo ficam na Clareira. A sombra em silhueta do jogador segue a direção oposta ao feixe frio do canto superior direito.
+- Velas e armas iluminam o entorno. Os pilares do portão e as lápides selecionadas reagem como obstáculos às luzes locais. A arte base, as colisões e as passagens foram preservadas.
+- Ao se aproximar das velas, o jogador recebe luz quente localizada e a sombra perde opacidade gradualmente. A prévia fica em `out/review/audit/atmosfera/cemiterio-luz-das-velas.png`.
+
 ## Indicadores de dano e atributos (09/12/2026)
 
 - **Implementado:** perder PV em combate dispara um pulso vermelho nas bordas. A seta indica a direção de ataques cuja origem está fora da tela. Projéteis comuns e do Necromante guardam a origem do lançamento.

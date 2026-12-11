@@ -1497,22 +1497,15 @@ int main(void) {
             }
         }
 
-        const bool clearingPlayerShadow = ClearingMapId(&clearing) == 0;
+        const bool playerSilhouette = MapHasPlayerSilhouette(&clearing);
         float dodgeLift = dodging ? sinf(PI*Clamp(dodgeRemaining/dodgeDuration,0,1)) : 0;
         SceneLights scene = {0};
         const bool dynamicLighting = GetVideoSettings()->dynamicLighting;
         const bool remastered = MapHasAtmosphere(&clearing);
         SetAtmosphereLighting(dynamicLighting);
         if (dynamicLighting) {
-            CollectMapLights(&clearing, altarOpen, (float)GetTime(), &scene);
-            if (remastered) {
-                /* Maps with baked lighting use atmosphere for surfaces and the
-                   world pass only for combat lights and their projected shadows. */
-                scene.count = 0;
-                scene.ambient = (Vector2){0};
-            }
             CollectAtmosphereSurfaces(&clearing, &scene);
-            if (scene.puddleCount) {
+            if (playerSilhouette) {
                 Vector2 center = {player.x,player.y-35.0f};
                 if (currentWeapon == WEAPON_GUN) {
                     float flash = gun.flashRemaining / GUN_FLASH_DURATION;
@@ -1526,10 +1519,13 @@ int main(void) {
                     AddSceneLight(&scene,center,190,.56f*sinf(cast*PI),(Vector3){1,.91f,.59f});
                 }
             }
+            /* Leave room for the current attack, then keep the main lights of the map. */
+            CollectMapLights(&clearing, altarOpen, (float)GetTime(), &scene);
+            if (remastered) scene.ambient = (Vector2){0};
             CollectEnemyLights(&enemies, &scene);
         }
         if (dynamicLighting || remastered)
-            CollectActorShadows(&enemies, player, dodgeLift, !clearingPlayerShadow, &scene);
+            CollectActorShadows(&enemies, player, dodgeLift, !playerSilhouette, &scene);
         BeginWorldFrame();
             ClearBackground(BLACK);
             BeginMode2D(camera);
@@ -1579,16 +1575,16 @@ int main(void) {
                     if (caster->kind != SCENE_PROP)
                         DrawAtmosphereShadow(&clearing, caster->feet, caster->halfWidth);
                 }
-                if (clearingPlayerShadow) {
+                if (playerSilhouette) {
                     // Essas poses incluem rastros ou magia no próprio atlas.
                     bool effectPose = dodging || attacking ||
                         (currentWeapon == WEAPON_BIBLE && bible.activationRemaining > 0.0f);
                     if (effectPose) {
                         Rectangle source = PlayerSpriteSource(frame,facing,64,80);
                         Rectangle destination = {player.x-30.0f,player.y-72.0f,60.0f,75.0f};
-                        DrawClearingPlayerShadow(&clearing,player,protagonist,source,destination,(Vector2){0},0,dodgeLift);
+                        DrawAtmospherePlayerShadow(&clearing,player,protagonist,source,destination,(Vector2){0},0,dodgeLift);
                     } else {
-                        DrawClearingPlayerShadow(&clearing,player,bodyTexture,bodySource,bodyDestination,
+                        DrawAtmospherePlayerShadow(&clearing,player,bodyTexture,bodySource,bodyDestination,
                                                  bodyOrigin,bodyRotation,dodgeLift);
                     }
                 }
@@ -1607,7 +1603,7 @@ int main(void) {
                 }
                 if (currentWeapon == WEAPON_BIBLE) DrawBible(&bible, player, false);
                 if (currentWeapon == WEAPON_BIBLE) DrawBibleActivation(&bible, player);
-                BeginAtmosphereActors(&clearing);
+                BeginAtmospherePlayer(&clearing);
                 if (attacking && katanaAttackRemaining <= katanaAttackDuration * .5f) {
                     Vector2 center = {player.x, player.y - 35};
                     float angle = atan2f(katanaAttackDirection.y, katanaAttackDirection.x) * RAD2DEG;
