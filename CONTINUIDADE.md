@@ -1,5 +1,16 @@
 # Jogo PIF — continuidade entre computadores e chats
 
+## Duelo de Igris no Portão da Última Sentença (11/12/2026)
+
+- **Implementado:** as duas ondas do Campo dos Templários foram removidas. Aproximar-se da escadaria inicia a cutscene e o duelo contra Igris.
+- **Implementado:** checkpoints antigos das ondas retomam no duelo com os atributos e a vida salvos. A ferramenta de prática abre o duelo e mantém os atalhos para suas fases.
+- **Validação:** build Release em `out/review/JogoPiF.exe`. Passaram `game_audio`, `clearing_encounter` e `guardian_story_flow`, incluindo a chegada da Terra dos Ossos, a retomada das duas ondas antigas e a passagem ao Necromante.
+
+## Recarga da esquiva (11/12/2026)
+
+- **Implementado:** a recarga base do dash passou de 5,0 s para 4,15 s, a partir da ativação, no modo solo e para P1 e P2 no co-op.
+- **Validação:** build Release em `out/review/JogoPiF.exe`. Passaram `player_collision` e `pistol_aim`.
+
 ## Integração do co-op com o balanceamento e a renderização (11/12/2026)
 
 - **Implementado:** o merge integra o co-op local, os retratos e os controles dos dois jogadores com os ajustes do Coveiro e do Necromante. Na Terra dos Ossos, monstros e recortes são desenhados antes, entre ou depois dos dois jogadores, conforme a ordem dos pés. Nas capelas, os recortes compactos respeitam a faixa entre P1 e P2.

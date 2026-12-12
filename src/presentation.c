@@ -6,11 +6,6 @@ void BeginStagePresentation(StagePresentation *p,int wave,const char *mapName,co
         .boss=bossName!=0,.mapName=mapName,.bossName=bossName,.portraitCenterX=.77f};
     p->remaining=p->duration;
 }
-void ShowWaveBeforeBoss(StagePresentation *p) {
-    p->separateBossWave = true;
-    p->boss = false;
-    p->duration = p->remaining = 1.6f;
-}
 void QueueAreaUnlock(StagePresentation *p,const char *mapName) {
     p->nextAreaName=mapName;
 }
@@ -32,11 +27,6 @@ void UpdateStagePresentation(StagePresentation *p,float dt) {
         p->duration = p->boss ? 3.0f : 1.6f;
         p->remaining = fmaxf(0, p->duration - excess);
         excess = fmaxf(0, excess - p->duration);
-    }
-    if (p->remaining == 0 && p->separateBossWave && !p->boss) {
-        p->boss = true;
-        p->duration = 3.0f;
-        p->remaining = fmaxf(0, p->duration - excess);
     }
     if(p->remaining==0 && p->nextAreaName) {
         const char *name=p->nextAreaName;
@@ -120,11 +110,11 @@ void DrawStagePresentation(const StagePresentation *p,Texture2D sprite,int colum
                 (Vector2){0},0,Fade(WHITE,alpha));
         }
         float textX=w*.13f-offset;
-        if (!p->separateBossWave && p->wave>0)
+        if (p->wave>0)
             DrawGameTextEx(TextFormat("%s - Chefe",waveTitle),(Vector2){textX,h*.37f},
                            27,Fade(headline,alpha),GAME_TEXT_TITLE);
         float bossSize=fminf(56, w*.42f/MeasureGameTextEx(p->bossName,1,GAME_TEXT_TITLE).x);
-        DrawGameTextEx(p->bossName,(Vector2){textX,h*(p->separateBossWave?.43f:.44f)},
+        DrawGameTextEx(p->bossName,(Vector2){textX,h*.44f},
                        bossSize,Fade(RAYWHITE,alpha),GAME_TEXT_TITLE);
         DrawGameTextEx(p->mapName,(Vector2){textX,h*.56f},24,Fade(LIGHTGRAY,alpha),GAME_TEXT_TITLE);
     }

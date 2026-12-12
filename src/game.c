@@ -246,7 +246,7 @@ int main(void) {
     int playerHealth = 100;
     int playerMaxHealth = 100;
     float playerSpeed = PLAYER_BASE_SPEED;
-    const float dodgeRecovery = 5.0f;
+    const float dodgeRecovery = 4.15f;
     float dodgeRemaining = 0.0f;
     float dodgeProtectionRemaining = 0.0f;
     float dodgeCooldown = 0.0f;
@@ -1173,7 +1173,8 @@ int main(void) {
                 *leaderPosition = clearing.spawn;
                 RunProgress nextProgress=encounter.progress;
                 nextProgress.map = nextMap;
-                nextProgress.stage = (toNecromancer || toInverted || toBasement || toChapel || toVillage) ? CLEARING_BOSS_STAGE : 1;
+                nextProgress.stage = (toNecromancer || toTemplarField || toInverted ||
+                                      toBasement || toChapel || toVillage) ? CLEARING_BOSS_STAGE : 1;
                 if (toInverted || toBasement || toChapel || toVillage) nextProgress.guardianIntroSeen = true;
                 if (toBoneland) nextProgress.guardianIntroSeen = false;
                 nextProgress.bossPower=1;

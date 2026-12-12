@@ -7,7 +7,6 @@ typedef struct StagePresentation {
     float portraitCenterX;
     int wave, waveTotal;
     bool boss;
-    bool separateBossWave;
     bool igrisIntro;
     const char *mapName, *bossName;
     const char *announcement;
@@ -17,7 +16,6 @@ typedef struct StagePresentation {
     bool areaEntry;
 } StagePresentation;
 void BeginStagePresentation(StagePresentation *p, int wave, const char *mapName, const char *bossName);
-void ShowWaveBeforeBoss(StagePresentation *p);
 void QueueAreaUnlock(StagePresentation *p, const char *mapName);
 void BeginAreaEntry(StagePresentation *p);
 void UpdateStagePresentation(StagePresentation *p, float dt);

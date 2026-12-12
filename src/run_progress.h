@@ -15,7 +15,6 @@
 #define TEMPLAR_FIELD_MAP 7
 #define TEMPLAR_FIELD_TITLE "Portão da Última Sentença"
 #define NECROMANCER_MAP 8
-#define TEMPLAR_FIELD_WAVES 2
 #define CLEARING_BOSS_STAGE 5
 #define CLEARING_COMPLETE_STAGE 6
 #define MAX_WEAPON_LEVEL 5
@@ -26,11 +25,11 @@
 #define GUN_L2_DAMAGE_BONUS 0.25f
 
 /* Ondas normais de cada mapa antes do chefe (estágio CLEARING_BOSS_STAGE).
-   Mapas sem ondas numeradas mantêm o valor do Cemitério, como antes da separação. */
+   O Portão da Última Sentença tem apenas o duelo com Igris. */
 static inline int CampaignWaveCount(int map) {
     if (map == CLEARING_MAP) return CLEARING_WAVES;
     if (map == BONELAND_MAP) return BONELAND_WAVES;
-    if (map == TEMPLAR_FIELD_MAP) return TEMPLAR_FIELD_WAVES;
+    if (map == TEMPLAR_FIELD_MAP) return 0;
     return CEMETERY_WAVES;
 }
 

@@ -483,13 +483,11 @@ static void CheckLegacyCheckpoints(void) {
                rTest.rewards[slot].kind != before[2].kind);
     }
 
-    /* Tela épica (após a última onda de cada mapa: Clareira = 3, Cemitério = 3, Terra dos Ossos = 3, Campo dos Templários = 2):
-       3 cartões épicos distintos, sem reroll. E nas ondas anteriores desses mapas, tela normal com reroll permitido. */
-    static const int epicMapIds[3] = {0, BONELAND_MAP, TEMPLAR_FIELD_MAP};
-    static const int epicMapLastWaves[3] = {CLEARING_WAVES, BONELAND_WAVES, TEMPLAR_FIELD_WAVES};
-    for (int m = 0; m < 3; m++) {
+    /* A última onda dá três cartões épicos distintos, sem reroll. */
+    static const int epicMapIds[] = {CLEARING_MAP, BONELAND_MAP};
+    for (int m = 0; m < (int)(sizeof(epicMapIds) / sizeof(epicMapIds[0])); m++) {
         rTest.progress.map = epicMapIds[m];
-        int lastWave = epicMapLastWaves[m];
+        int lastWave = CampaignWaveCount(rTest.progress.map);
         /* Onda anterior à última: tela normal com reroll habilitado */
         rTest.progress.stage = lastWave - 1;
         SetRunWeaponLevel(&rTest.progress, 2);
@@ -1503,65 +1501,22 @@ int main(void) {
     int fieldHealth = fieldProgress.health;
     BeginEncounter(&templars, &enemies, &field, fieldProgress, field.spawn);
     assert(templars.progress.map == TEMPLAR_FIELD_MAP);
-    assert(templars.presentation.areaEntry && templars.presentation.waveTotal == 3);
-    assert(templars.presentation.areaSubtitle);
-    assert(enemies.templarIdle[TEMPLAR_SHIELD].width == 640 &&
-           enemies.templarIdle[TEMPLAR_CROSSBOW].width == 640);
-    assert(enemies.templarWalk[TEMPLAR_SHIELD].width == 640 &&
-           enemies.templarWalk[TEMPLAR_CROSSBOW].width == 1280);
-    assert(enemies.templarAttack[TEMPLAR_SHIELD].width == 960 &&
-           enemies.templarAttack[TEMPLAR_CROSSBOW].width == 960);
-    Enemy shield = {.templarRole = TEMPLAR_SHIELD, .state = ENEMY_IDLE,
-                    .position = {100, 100}, .health = 100, .maxHealth = 100};
-    DamageEnemyFrom(&shield, 20, (Vector2){100, 140});
-    assert(shield.health == 90 && shield.state == ENEMY_IDLE);
-    DamageEnemyFrom(&shield, 20, (Vector2){100, 60});
-    assert(shield.health == 70 && shield.state == ENEMY_HURT);
-    shield.state = ENEMY_ATTACK;
-    DamageEnemyFrom(&shield, 20, (Vector2){100, 140});
-    assert(shield.health == 50);
-    for (int wave = 1; wave <= TEMPLAR_FIELD_WAVES; wave++) {
-        assert(templars.progress.stage == wave && EnemiesRemaining(&enemies) == 8);
-        assert(enemies.list[0].templarRole == (wave == 1 ? TEMPLAR_SHIELD : TEMPLAR_EXECUTIONER));
-        if (wave == 1) {
-            Encounter waveView = templars;
-            waveView.presentation = (StagePresentation){0};
-            enemies.list[0].state = ENEMY_ATTACK;
-            enemies.list[0].stateTime = .49f;
-            enemies.list[0].facing = 3;
-            enemies.list[0].attackDirection = (Vector2){1,0};
-            enemies.list[1].state = ENEMY_IDLE;
-            enemies.list[2].state = ENEMY_WALK;
-            enemies.list[2].walkTime = .23f;
-            enemies.list[3].state = ENEMY_ATTACK;
-            enemies.list[3].stateTime = .45f;
-            enemies.list[3].facing = 3;
-            enemies.list[3].attackDirection = (Vector2){1,0};
-            enemies.list[4].state = ENEMY_WALK;
-            enemies.list[4].facing = 2;
-            enemies.list[4].walkTime = .23f;
-            Capture("audit/portao_espadachim_arqueiro.png",&waveView,&enemies,&field,field.spawn);
-        }
-        for (int i = 0; i < 8; i++) {
-            Enemy *enemy = &enemies.list[i];
-            assert(enemy->templarRole != TEMPLAR_STANDARD);
-            assert(!IsMapActorBlocked(&field, enemy->position));
-            enemy->state = ENEMY_IDLE;
-            DamageEnemy(enemy, enemy->health * 2);
-        }
-        UpdateEnemies(&enemies, &field, field.spawn, 1, true, &fieldHealth, 100);
-        assert(EnemiesRemaining(&enemies) == 0);
-        templars.presentation = (StagePresentation){0};
-        UpdateEncounter(&templars, &enemies, &field, field.spawn, &fieldHealth);
-        assert(templars.phase == ENCOUNTER_REWARD);
-        assert(ChooseEncounterReward(&templars, &enemies, &field, field.spawn, &fieldHealth, 0));
-        assert(LoadClearingCheckpoint(&fieldProgress));
-        assert(fieldProgress.map == TEMPLAR_FIELD_MAP && fieldProgress.stage == templars.progress.stage);
-        assert(fieldProgress.angelSceneCompleted && fieldProgress.angelBlessingUses == 1);
+    assert(CampaignWaveCount(TEMPLAR_FIELD_MAP) == 0);
+    assert(templars.presentation.areaEntry && templars.presentation.waveTotal == 0);
+    assert(templars.presentation.areaSubtitle && field.exitLocked);
+    fieldProgress.map = TEMPLAR_FIELD_MAP;
+    fieldProgress.health = 83;
+    for (int oldWave = 1; oldWave <= 2; oldWave++) {
+        fieldProgress.stage = oldWave;
+        assert(SaveClearingCheckpoint(&fieldProgress));
+        RunProgress restored;
+        assert(LoadClearingCheckpoint(&restored));
+        assert(restored.map == TEMPLAR_FIELD_MAP && restored.stage == CLEARING_BOSS_STAGE);
+        assert(restored.health == 83 && restored.angelSceneCompleted && restored.angelBlessingUses == 1);
     }
     assert(templars.progress.stage == CLEARING_BOSS_STAGE && EnemiesRemaining(&enemies) == 0);
     assert(enemies.igrisArt[IGRIS_IDLE_ART].id && templars.phase == ENCOUNTER_IGRIS_APPROACH);
-    assert(templars.presentation.wave == 3 && !templars.presentation.boss);
+    assert(templars.presentation.wave == 0 && !templars.presentation.boss);
     UpdateStagePresentation(&templars.presentation, templars.presentation.remaining);
     Vector2 stairFoot = {835, 382};
     assert(!IsMapActorBlocked(&field, stairFoot));
@@ -1586,12 +1541,8 @@ int main(void) {
     Enemy *marshal = &enemies.list[0];
     assert(marshal->templarRole == TEMPLAR_MARSHAL && !IsMapActorBlocked(&field, marshal->position));
     for (int i = 0; i < IGRIS_ART_COUNT; i++) assert(enemies.igrisArt[i].id);
-    for (int role = TEMPLAR_SHIELD; role < TEMPLAR_STANDARD; role++)
-        assert(enemies.templarAttack[role].id);
-    assert(!enemies.templarAttack[TEMPLAR_STANDARD].id);
-    assert(enemies.templarIdle[TEMPLAR_EXECUTIONER].width == 640 &&
-           enemies.templarWalk[TEMPLAR_EXECUTIONER].width == 640 &&
-           enemies.templarAttack[TEMPLAR_EXECUTIONER].width == 800);
+    for (int role = TEMPLAR_SHIELD; role < TEMPLAR_MARSHAL; role++)
+        assert(!enemies.templarIdle[role].id && !enemies.templarWalk[role].id && !enemies.templarAttack[role].id);
     marshal->state = ENEMY_IDLE;
     Vector2 marshalStart = marshal->position;
     Vector2 eclipseTarget = {marshalStart.x, marshalStart.y + 120};
@@ -1677,18 +1628,19 @@ int main(void) {
     DevTools fieldTools = {.map = TEMPLAR_FIELD_MAP, .wave = 2, .weapon = 2};
     Vector2 fieldPlayer;
     assert(StartDevEncounter(&fieldTools, DEV_STAGE, &templars, &enemies, &field, &fieldPlayer, &fieldHealth));
-    assert(templars.practice && EnemiesRemaining(&enemies) == 8);
-    assert(templars.presentation.areaEntry && templars.presentation.wave == 2);
-    assert(templars.presentation.waveTotal == 3);
+    assert(templars.practice && EnemiesRemaining(&enemies) == 0);
+    assert(templars.progress.stage == CLEARING_BOSS_STAGE && templars.phase == ENCOUNTER_IGRIS_APPROACH);
+    assert(templars.presentation.areaEntry && templars.presentation.wave == 0);
+    assert(templars.presentation.waveTotal == 0);
     for (int phase = 1; phase <= 2; phase++) {
         assert(StartDevEncounter(&fieldTools, phase == 1 ? DEV_BOSS_ONE : DEV_BOSS_TWO,
                                  &templars, &enemies, &field, &fieldPlayer, &fieldHealth));
         assert(templars.phase == ENCOUNTER_FIGHT && templars.presentation.areaEntry);
-        assert(templars.presentation.wave == 3 && templars.presentation.waveTotal == 3);
+        assert(templars.presentation.wave == 0 && templars.presentation.waveTotal == 0);
+        assert(EnemiesRemaining(&enemies) == 1);
         UpdateStagePresentation(&templars.presentation, templars.presentation.remaining);
-        assert(!templars.presentation.areaEntry && !templars.presentation.boss);
-        UpdateStagePresentation(&templars.presentation, templars.presentation.remaining);
-        assert(templars.presentation.boss && !strcmp(templars.presentation.bossName, IGRIS_TITLE));
+        assert(!templars.presentation.areaEntry && templars.presentation.boss);
+        assert(!strcmp(templars.presentation.bossName, IGRIS_TITLE));
         UpdateStagePresentation(&templars.presentation, templars.presentation.remaining);
         assert(EncounterBossVisible(&templars, &enemies));
         assert(enemies.list[0].guardianPhase == (phase == 1 ? GUARDIAN_PHASE_ONE : GUARDIAN_PHASE_TWO));

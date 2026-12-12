@@ -19,7 +19,7 @@
 | Velocidade da esquiva (dash) | `460.0 px/s` | `dodgeSpeed` | `src/game.c` |
 | Duração do movimento da esquiva | Até `0.36 s` | `dodgeDuration` | `src/game.c` |
 | Invulnerabilidade da esquiva | Durante o movimento e por mais `0.15 s` após o fim (até `0.51 s` no total) | `dodgeProtectionAfter` | `src/game.c` |
-| Recarga base da esquiva | `5.0 s` | `dodgeRecovery` | `src/game.c` |
+| Recarga base da esquiva | `4.15 s` | `dodgeRecovery` | `src/game.c` |
 
 ---
 
@@ -59,7 +59,7 @@ Todo o cálculo é aditivo, acumulativo e sem teto. O dano final aplicado em cad
 | Base (N0) | Arco de corte (`127°`, `cos(63,5°)`) | `+0.4462f` | `KATANA_BASE_ARC_DOT` | `src/game.c` |
 | Base (N0) | Alcance base | `105.0f px` | `KATANA_BASE_RANGE` | `src/game.c` |
 | Base (N0) | Recuperação entre golpes | `0.45f s` | `KATANA_BASE_RECOVERY` | `src/game.c` |
-| Base (N0) | Recarga base da esquiva | `5.0f s` | `dodgeRecovery` | `src/game.c` |
+| Base (N0) | Recarga base da esquiva | `4.15 s` | `dodgeRecovery` | `src/game.c` |
 | Nível 1 | Alcance ampliado | `105 -> 123.0f px` | `KATANA_L1_RANGE` | `src/game.c` |
 | Nível 1 | Recuperação reduzida | `0.45 -> 0.40f s` | `KATANA_L1_RECOVERY` | `src/game.c` |
 | Nível 2 | Redução da recarga da esquiva ao acertar `>= 1` inimigo (1x por golpe) | `0.8f s` | `KATANA_L2_DODGE_REDUCTION` | `src/game.c` |
@@ -121,7 +121,7 @@ Todo o cálculo é aditivo, acumulativo e sem teto. O dano final aplicado em cad
 - Todos os buffs são acumulativos e sem teto (exceto o nível `5` da arma).
 - **Telas normais (após as ondas anteriores à última onda do mapa)**: `3` cartões. Para cada vaga, sorteia-se a raridade ponderada entre as raridades que ainda têm tipos livres naquela tela e, dentro dela, um tipo inédito na tela. Nunca aparecem dois cartões do mesmo `kind` na mesma tela; a mesma raridade pode repetir.
 - **Reroll por cartão (telas normais)**: `1` uso por tela; botão individual abaixo e fora de cada cartão (`RerollButtonRect`); renova só aquele cartão sem repetir nenhum tipo presente nem o anterior; depois do uso, os `3` botões ficam desativados.
-- **Tela Épica (`IsEpicRewardStage`)**: `3` cartões épicos distintos entre os disponíveis, **sem reroll**. Ocorre após a última onda de cada mapa antes do chefe (Onda 2 na Clareira, Cemitério, Terra dos Ossos e Portão da Última Sentença) e também ao concluir e selar toda a horda de **Chã da Tristeza**. O checkpoint só é salvo após a escolha.
+- **Tela Épica (`IsEpicRewardStage`)**: `3` cartões épicos distintos entre os disponíveis, **sem reroll**. Ocorre após a última onda de cada mapa antes do chefe (Onda 2 na Clareira, no Cemitério e na Terra dos Ossos) e também ao concluir e selar toda a horda de **Chã da Tristeza**. O checkpoint só é salvo após a escolha.
 
 ---
 
@@ -136,7 +136,7 @@ Todo o cálculo é aditivo, acumulativo e sem teto. O dano final aplicado em cad
 | Chã da Tristeza (`2`) | Evento narrativo | Duelo inicial (`1` líder) + Horda (`30` iniciais + `34` reforços = `64` total; máx. `36` ativos) | Recompensa épica após eliminar e selar especiais |
 | Capela / Porão / Capela Invertida (`3`, `4`, `5`) | `0` | Exploração / puzzle sem combate | — |
 | Terra dos Ossos (`6`) | `2` (`BONELAND_WAVES`) | Onda 1: `36` (`7` cultistas, `28` carniçais, `1` carapaça) / Onda 2: `38` (`10` cultistas, `26` carniçais, `2` carapaças), máx. `22` simultâneos | Rasga-Ossos (Cérbero dos Ossos) |
-| Portão da Última Sentença (`7`) | `2` (`TEMPLAR_FIELD_WAVES`) | Onda 1: `5` (`3` espadachins, `2` arqueiros) / Onda 2: `5` (`2` especiais, `2` espadachins, `1` arqueiro) | Igris — O Comandante |
+| Portão da Última Sentença (`7`) | `0` | Duelo único ao se aproximar da escadaria | Igris — O Comandante |
 | Topo do Palácio (`8`) | `0` | Arena direta de chefe | Necromante |
 
 ### Regras Gerais de Inimigos Comuns e Especiais
@@ -174,11 +174,7 @@ Todo o cálculo é aditivo, acumulativo e sem teto. O dano final aplicado em cad
 
 #### Portão da Última Sentença (`map = 7`)
 
-| Inimigo (`TemplarRole`) | Tipo | Vida Base -> Final (`-10%`) | Velocidade | `power` | Observações |
-| --- | --- | --- | --- | --- | --- |
-| Espadachim (`TEMPLAR_SHIELD`) | Comum Melee | `242` -> `218` PV | `112 px/s` | `1.38x` | Possui defesa frontal (reduz dano pela metade). Impacto aos `0.42 s`. |
-| Arqueiro (`TEMPLAR_CROSSBOW`) | Comum Ranged | `173` -> `156` PV | `125 px/s` | `1.50x` | Disparo coordenado (`attackCooldown = 0.65 + 0.1 * i`). |
-| Especial / Carrasco (`TEMPLAR_EXECUTIONER`) | Especial | `311` -> `280` PV | `130 px/s` | `1.50x` | Investida de até `167 px` (vel. `620 px/s`), dano base `18` (`* power`). |
+O Portão tem um único inimigo, Igris.
 
 ### Dificuldade dos Selos Lógicos por Mapa (`sealDifficultyTable` em `src/encounter.c`)
 

@@ -52,13 +52,14 @@ static void AdjustField(DevTools *tools, int index, int direction) {
         case 0: {
             int count = (int)(sizeof(practiceMaps) / sizeof(practiceMaps[0]));
             tools->map = practiceMaps[(PracticeMapIndex(tools->map) + direction + count) % count];
-            if (IsPracticeChapel(tools->map) || tools->map==VILLAGE_MAP || tools->map == TEMPLAR_FIELD_MAP || tools->map == NECROMANCER_MAP ||
-                (tools->wave != CLEARING_BOSS_STAGE && tools->wave > PracticeWaves(tools->map)))
+            if (tools->map == TEMPLAR_FIELD_MAP) tools->wave = CLEARING_BOSS_STAGE;
+            else if (IsPracticeChapel(tools->map) || tools->map==VILLAGE_MAP || tools->map == NECROMANCER_MAP ||
+                     (tools->wave != CLEARING_BOSS_STAGE && tools->wave > PracticeWaves(tools->map)))
                 tools->wave = 1;
             break;
         }
         case 1: {
-            if (IsPracticeChapel(tools->map) || tools->map==VILLAGE_MAP) break;
+            if (IsPracticeChapel(tools->map) || tools->map==VILLAGE_MAP || tools->map==TEMPLAR_FIELD_MAP) break;
             int count = PracticeWaves(tools->map) + 1;
             int wave = tools->wave == CLEARING_BOSS_STAGE ? count : tools->wave;
             wave = 1 + (wave - 1 + direction + count) % count;
@@ -139,9 +140,6 @@ void DrawDevTools(const DevTools *tools, bool inPractice) {
     int waves = PracticeWaves(tools->map);
     if (tools->map==NECROMANCER_MAP)
         snprintf(waveText,sizeof(waveText),"Fase %d / 3",tools->wave==CLEARING_BOSS_STAGE?3:tools->wave);
-    else if (tools->map == TEMPLAR_FIELD_MAP)
-        snprintf(waveText,sizeof(waveText),"%d / %d",tools->wave == CLEARING_BOSS_STAGE ? waves + 1 : tools->wave,
-                 waves + 1);
     else
         snprintf(waveText,sizeof(waveText),"%d / %d",tools->wave,waves);
     snprintf(levelText,sizeof(levelText),"%d / %d",tools->weaponLevel,MAX_WEAPON_LEVEL);
@@ -150,8 +148,9 @@ void DrawDevTools(const DevTools *tools, bool inPractice) {
     int mapIndex=PracticeMapIndex(tools->map);
     bool chapel=IsPracticeChapel(tools->map);
     bool village=tools->map==VILLAGE_MAP;
+    bool templar = tools->map == TEMPLAR_FIELD_MAP;
     const char *values[]={mapIndex>=0 ? mapNames[mapIndex] : "Selecione o mapa",
-        chapel ? "Exploração" : village ? "Duelo" : tools->wave==CLEARING_BOSS_STAGE && tools->map != TEMPLAR_FIELD_MAP &&
+        chapel ? "Exploração" : village || templar ? "Duelo" : tools->wave==CLEARING_BOSS_STAGE &&
             tools->map != NECROMANCER_MAP ? "Chefe" : waveText,weapons[tools->weapon],
         levelText,tools->invincible ? "Ligada" : "Desligada",
         tools->collision ? "Visíveis" : "Ocultas"};
@@ -162,7 +161,7 @@ void DrawDevTools(const DevTools *tools, bool inPractice) {
         DrawRectangleLinesEx(field,1,focused ? gold : (Color){92,55,58,255});
         Rectangle label={field.x+12*scale,field.y,field.width*.43f,field.height};
         Rectangle value={field.x+field.width*.48f,field.y,field.width*.46f,field.height};
-        DrawGameTextIn(names[i],label,fmaxf(17,23*scale),text,GAME_TEXT_BODY);
+        DrawGameTextIn(i == 1 && templar ? "Encontro" : names[i],label,fmaxf(17,23*scale),text,GAME_TEXT_BODY);
         DrawGameTextIn(TextFormat("<  %s  >",values[i]),value,fmaxf(17,24*scale),gold,GAME_TEXT_BODY);
     }
     static const char *labels[]={"Iniciar onda selecionada","Boss · fase 1","Boss · fase 2",
@@ -177,7 +176,9 @@ void DrawDevTools(const DevTools *tools, bool inPractice) {
         Color ink=enabled ? text : (Color){155,134,141,255};
         DrawRectangleRec(button,focused && enabled ? (Color){114,37,46,255} : (Color){49,22,34,255});
         DrawRectangleLinesEx(button,focused ? 2 : 1,focused ? gold : (Color){116,65,62,255});
-        DrawGameTextIn(i==6 && chapel ? "Entrar na capela" : i==6 && village ? "Entrar na Vila" : labels[i-6],(Rectangle){button.x+8*scale,button.y,button.width-16*scale,button.height},
+        const char *label = i==6 && chapel ? "Entrar na capela" : i==6 && village ? "Entrar na Vila"
+            : i==6 && templar ? "Entrar no duelo de Igris" : i==13 && templar ? "Encerrar duelo" : labels[i-6];
+        DrawGameTextIn(label,(Rectangle){button.x+8*scale,button.y,button.width-16*scale,button.height},
                        fmaxf(18,25*scale),ink,GAME_TEXT_BODY);
     }
     const char *status=tools->status[0] ? tools->status :
@@ -196,7 +197,8 @@ bool StartDevEncounter(const DevTools *tools, DevAction action, Encounter *e,
         (action==DEV_BOSS_ONE || action==DEV_BOSS_TWO || action==DEV_SEAL)) return false;
     if (tools->map==VILLAGE_MAP && action==DEV_SEAL) return false;
     if (PracticeMapIndex(tools->map) < 0 || tools->wave < 1 ||
-        (tools->wave > PracticeWaves(tools->map) && tools->wave != CLEARING_BOSS_STAGE) ||
+        (tools->map != TEMPLAR_FIELD_MAP && tools->wave > PracticeWaves(tools->map) &&
+         tools->wave != CLEARING_BOSS_STAGE) ||
         tools->weapon<0 || tools->weapon>2 || tools->weaponLevel<0 || tools->weaponLevel>MAX_WEAPON_LEVEL) return false;
     bool aftermath=action==DEV_LIBERATION || action==DEV_PASSAGE;
     int mapId = action == DEV_GUARDIAN || aftermath ? 0 : tools->map;
@@ -207,7 +209,7 @@ bool StartDevEncounter(const DevTools *tools, DevAction action, Encounter *e,
         *map=next;
     }
     RunProgress progress=NewRunProgress(tools->weapon);
-    progress.stage=action==DEV_STAGE && mapId!=NECROMANCER_MAP && mapId!=VILLAGE_MAP ?
+    progress.stage=action==DEV_STAGE && mapId!=NECROMANCER_MAP && mapId!=VILLAGE_MAP && mapId!=TEMPLAR_FIELD_MAP ?
         tools->wave : CLEARING_BOSS_STAGE;
     if (mapId>=INVERTED_CHAPEL_MAP) {
         progress.angelSceneCompleted=true;
@@ -228,8 +230,7 @@ bool StartDevEncounter(const DevTools *tools, DevAction action, Encounter *e,
         CompleteIgrisIntro(e,enemies);
         if (action==DEV_BOSS_ONE || action==DEV_BOSS_TWO) {
             presentation.bossName=IGRIS_TITLE;
-            ShowWaveBeforeBoss(&presentation);
-            BeginAreaEntry(&presentation);
+            presentation.boss=true;
             e->presentation=presentation;
         }
     }

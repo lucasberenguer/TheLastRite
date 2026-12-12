@@ -577,35 +577,7 @@ static Rectangle IgrisEffectSource(Texture2D art, int columns, int row, float po
     return (Rectangle){(frame/samples)*width,(row+(frame%samples)*rows)*height,width,height};
 }
 
-static bool LoadTemplarEnemyAssets(EnemyGroup *group) {
-    static const char *const idleFiles[TEMPLAR_MARSHAL] = {
-        [TEMPLAR_SHIELD] = "assets/templarios/espadachim_idle.png",
-        [TEMPLAR_EXECUTIONER] = "assets/templarios/especial_idle.png",
-        [TEMPLAR_CROSSBOW] = "assets/templarios/arqueiro_idle.png",
-    };
-    static const char *const templarFiles[] = {
-        [TEMPLAR_SHIELD] = "assets/templarios/espadachim_andar.png",
-        [TEMPLAR_EXECUTIONER] = "assets/templarios/especial_andar.png",
-        [TEMPLAR_CROSSBOW] = "assets/templarios/arqueiro_andar.png",
-    };
-    static const char *const attackFiles[] = {
-        [TEMPLAR_SHIELD] = "assets/templarios/espadachim_ataque.png",
-        [TEMPLAR_EXECUTIONER] = "assets/templarios/especial_ataque.png",
-        [TEMPLAR_CROSSBOW] = "assets/templarios/arqueiro_ataque.png",
-    };
-    for (int role = TEMPLAR_SHIELD; role < TEMPLAR_MARSHAL; role++) {
-        if (role == TEMPLAR_STANDARD) continue;
-        if (idleFiles[role]) {
-            group->templarIdle[role] = LoadTexture(idleFiles[role]);
-            if (!group->templarIdle[role].id) return false;
-            SetTextureFilter(group->templarIdle[role], TEXTURE_FILTER_POINT);
-        }
-        group->templarWalk[role] = LoadTexture(templarFiles[role]);
-        group->templarAttack[role] = LoadTexture(attackFiles[role]);
-        if (!group->templarWalk[role].id || !group->templarAttack[role].id) return false;
-        SetTextureFilter(group->templarWalk[role], TEXTURE_FILTER_POINT);
-        SetTextureFilter(group->templarAttack[role], TEXTURE_FILTER_POINT);
-    }
+static bool LoadIgrisAssets(EnemyGroup *group) {
     group->igrisPortrait = LoadTexture("assets/igris/portrait.png");
     if (!group->igrisPortrait.id) return false;
     SetTextureFilter(group->igrisPortrait, TEXTURE_FILTER_BILINEAR);
@@ -644,7 +616,7 @@ bool EnsureEnemyMapAssets(EnemyGroup *group, int mapId) {
         case 4:
         case 5: ok = true; break;
         case 6: ok = LoadBonelandEnemyAssets(group); break;
-        case 7: ok = LoadTemplarEnemyAssets(group); break;
+        case TEMPLAR_FIELD_MAP: ok = LoadIgrisAssets(group); break;
         case 8: ok = LoadNecromancerSprites(group); break;
         default: ok = true; break;
     }
@@ -795,50 +767,6 @@ static void StartBonelandWave(EnemyGroup *group, const Clearing *map, int wave, 
     }
 }
 
-static void StartTemplarWave(EnemyGroup *group, const Clearing *map, int wave) {
-    static const struct {
-        TemplarRole role;
-        Vector2 position;
-    } formations[][8] = {
-        {{TEMPLAR_SHIELD, {750, 445}}, {TEMPLAR_SHIELD, {835, 470}},
-         {TEMPLAR_SHIELD, {920, 445}}, {TEMPLAR_CROSSBOW, {470, 365}},
-         {TEMPLAR_CROSSBOW, {1200, 365}}, {TEMPLAR_SHIELD, {575, 460}},
-         {TEMPLAR_SHIELD, {1100, 460}}, {TEMPLAR_CROSSBOW, {835, 340}}},
-        {{TEMPLAR_EXECUTIONER, {670, 473}},
-         {TEMPLAR_EXECUTIONER, {1000, 473}}, {TEMPLAR_SHIELD, {755, 402}},
-         {TEMPLAR_SHIELD, {915, 402}}, {TEMPLAR_CROSSBOW, {1090, 350}},
-         {TEMPLAR_SHIELD, {525, 445}}, {TEMPLAR_SHIELD, {1150, 445}},
-         {TEMPLAR_CROSSBOW, {580, 350}}},
-    };
-    static const struct {
-        EnemyType type;
-        int health;
-        float speed, power;
-    } stats[] = {
-        [TEMPLAR_SHIELD] = {ENEMY_COMMON_MELEE, 242, 112, 1.38f},
-        [TEMPLAR_EXECUTIONER] = {ENEMY_SPECIAL, 311, 130, 1.50f},
-        [TEMPLAR_CROSSBOW] = {ENEMY_COMMON_RANGED, 173, 125, 1.50f},
-    };
-    int formation = wave == 1 ? 0 : 1;
-    int count = sizeof(formations[0]) / sizeof(formations[0][0]);
-    for (int i = 0; i < ENEMY_COUNT; i++) {
-        group->list[i] = (Enemy){.state = ENEMY_GONE};
-        if (i >= count) continue;
-        TemplarRole role = formations[formation][i].role;
-        Vector2 position = formations[formation][i].position;
-        if (IsMapActorBlocked(map, position)) FindFreeMapPosition(map, position, &position);
-        int health = SwarmEnemyHealth((int)ceilf(stats[role].health * .90f));
-        group->list[i] = (Enemy){
-            .templarRole = role, .type = stats[role].type, .state = ENEMY_SPAWNING,
-            .position = position,
-            .health = health, .maxHealth = health,
-            .speed = NON_BOSS_SPEED_SCALE * stats[role].speed, .power = stats[role].power,
-            .attackCooldown = role == TEMPLAR_CROSSBOW ? .65f + .1f * i : .8f,
-            .stateTime = -.08f * i, .lastKatanaSwing = -1
-        };
-    }
-}
-
 void StartEnemyWave(EnemyGroup *group, const Clearing *clearing, int wave,
                     Vector2 player, float playerPower) {
     if (IsWindowReady()) EnsureEnemyMapAssets(group, ClearingMapId(clearing));
@@ -851,15 +779,11 @@ void StartEnemyWave(EnemyGroup *group, const Clearing *clearing, int wave,
     ClearEnemyAttacks(group);
     group->playerHitCooldown = 0;
     group->playerHitFlashTime = 0;
-    if (clearing->templarField) {
-        StartTemplarWave(group, clearing, wave);
-        return;
-    }
     if (clearing->boneland) {
         StartBonelandWave(group, clearing, wave, player);
         return;
     }
-    if (clearing->chapel || clearing->basement || clearing->invertedChapel) {
+    if (clearing->templarField || clearing->chapel || clearing->basement || clearing->invertedChapel) {
         for (int i = 0; i < ENEMY_COUNT; i++) group->list[i] = (Enemy){.state = ENEMY_GONE};
         return;
     }

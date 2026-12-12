@@ -292,8 +292,9 @@ static bool TestEncounter(Encounter *e,EnemyGroup *enemies,const Clearing *map,V
             assert(LoadClearingCheckpoint(&saved) && saved.map == TEMPLAR_FIELD_MAP);
             if (mode == 2) {
                 assert(cinematicFrames >= (skipBonelandPassage ? 1 : 8));
-                assert(e->progress.stage == 1 && saved.stage == 1);
-                assert(map->exitLocked && EnemiesRemaining(enemies) == 8);
+                assert(e->progress.stage == CLEARING_BOSS_STAGE && saved.stage == CLEARING_BOSS_STAGE);
+                assert(e->phase == ENCOUNTER_IGRIS_APPROACH);
+                assert(map->exitLocked && EnemiesRemaining(enemies) == 0);
                 assert(p.x == map->spawn.x && p.y == map->spawn.y);
             } else {
                 assert(saved.stage == CLEARING_COMPLETE_STAGE && e->phase == ENCOUNTER_CLEAR);
@@ -341,7 +342,7 @@ static void TestCinematic(GuardianCutscene *scene,float dt,GuardianCutsceneInput
         checkedLastScene=scene->current;
     }
     if (mode == 2) {
-        assert(active->progress.map == TEMPLAR_FIELD_MAP && active->progress.stage == 1);
+        assert(active->progress.map == TEMPLAR_FIELD_MAP && active->progress.stage == CLEARING_BOSS_STAGE);
         assert(scene->count == 8 && scene->artCount == 7);
         assert(scene->scenes[scene->current].audioEvent[0] == 0);
     }

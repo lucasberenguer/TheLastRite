@@ -306,7 +306,8 @@ bool LoadClearingCheckpoint(RunProgress *p) {
     loaded.runEligible=runValid && eligible==1;
     UnloadFileText(data);
     /* Checkpoints de ondas removidas retomam no chefe da mesma área. */
-    if ((loaded.map==CLEARING_MAP || loaded.map==CEMETERY_MAP || loaded.map==BONELAND_MAP) &&
+    if ((loaded.map==CLEARING_MAP || loaded.map==CEMETERY_MAP || loaded.map==BONELAND_MAP ||
+         loaded.map==TEMPLAR_FIELD_MAP) && loaded.stage>=1 &&
         loaded.stage>CampaignWaveCount(loaded.map) && loaded.stage<CLEARING_BOSS_STAGE)
         loaded.stage=CLEARING_BOSS_STAGE;
     bool valid=initWeaponValid && finalSealValid && angelValid && villageValid && igrisValid &&
@@ -314,7 +315,6 @@ bool LoadClearingCheckpoint(RunProgress *p) {
         loaded.map<=(aftermathFormat ? NECROMANCER_MAP : BONELAND_MAP - 1) &&
         (loaded.map != BONELAND_MAP || loaded.stage <= BONELAND_WAVES || loaded.stage >= CLEARING_BOSS_STAGE) &&
         (loaded.map != NECROMANCER_MAP || loaded.stage >= CLEARING_BOSS_STAGE) &&
-        (loaded.map != TEMPLAR_FIELD_MAP || loaded.stage <= TEMPLAR_FIELD_WAVES || loaded.stage >= CLEARING_BOSS_STAGE) &&
         loaded.weapon>=0 && loaded.weapon<3 && loaded.stage>=1 && loaded.stage<=CLEARING_COMPLETE_STAGE &&
         loaded.health>0 && loaded.health<=loaded.maxHealth && loaded.maxHealth<=10000 &&
         isfinite(loaded.damage) && loaded.damage>=1 && loaded.damage<=100 &&

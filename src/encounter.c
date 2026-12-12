@@ -196,7 +196,8 @@ static void StartStage(Encounter *e, EnemyGroup *enemies, const Clearing *cleari
             clearing->boneland ? boneLordName : (clearing->templarField || clearing->village || clearing->chapel || clearing->basement || clearing->invertedChapel) ? NULL
             : (clearing->cemetery ? "Coveiro das Raízes" : "Guardião da Clareira");
         int wave = e->progress.stage;
-        if (clearing->necromancerArena || clearing->village || clearing->chapel || clearing->basement || clearing->invertedChapel)
+        if (clearing->necromancerArena || clearing->templarField || clearing->village ||
+            clearing->chapel || clearing->basement || clearing->invertedChapel)
             wave = 0;
         else if (wave == CLEARING_BOSS_STAGE)
             wave = CampaignWaveCount(e->progress.map) + 1;
@@ -210,11 +211,8 @@ static void StartStage(Encounter *e, EnemyGroup *enemies, const Clearing *cleari
         if (clearing->boneland) {
             e->presentation.portraitCenterX = .74f;
         }
-        if (clearing->templarField) {
+        if (clearing->templarField)
             e->presentation.areaSubtitle = "A última defesa do palácio";
-            if (wave <= TEMPLAR_FIELD_WAVES)
-                e->presentation.announcement = wave == 1 ? "A Linha de Frente" : "O Último Estandarte";
-        }
         if (clearing->cemetery || clearing->village) e->presentation.portraitCenterX=.73f;
         e->guardianIntroPending=(e->progress.map == 0 || clearing->boneland) &&
                                 e->progress.stage==CLEARING_BOSS_STAGE &&
@@ -234,7 +232,8 @@ void BeginEncounter(Encounter *e, EnemyGroup *enemies, const Clearing *clearing,
     progress.map = ClearingMapId(clearing);
     if (IsWindowReady()) EnsureEnemyMapAssets(enemies, progress.map);
     if (progress.map > 0) progress.guardianAftermath = GUARDIAN_PASSAGE_COMPLETE;
-    if ((clearing->village || clearing->chapel || clearing->basement || clearing->invertedChapel) && progress.stage < CLEARING_BOSS_STAGE)
+    if ((clearing->templarField || clearing->village || clearing->chapel ||
+         clearing->basement || clearing->invertedChapel) && progress.stage < CLEARING_BOSS_STAGE)
         progress.stage = CLEARING_BOSS_STAGE;
     *e = (Encounter){.progress=progress, .sealEnemy=-1};
     e->chapelAltarDone=progress.angelSceneCompleted;
@@ -1565,8 +1564,7 @@ void DrawEncounter(const Encounter *e, const EnemyGroup *enemies) {
     } else if (e->progress.map == TEMPLAR_FIELD_MAP) {
         const char *status = e->phase == ENCOUNTER_CLEAR ? "Igris derrotado"
             : e->phase == ENCOUNTER_IGRIS_APPROACH ? "Aproxime-se da escadaria"
-            : e->progress.stage == CLEARING_BOSS_STAGE ? "Encontro 3/3 - " IGRIS_TITLE
-            : TextFormat("Encontro %d/3 | Restantes: %d", e->progress.stage, EnemiesRemaining(enemies));
+            : IGRIS_TITLE;
         DrawGameText(status, 24, statusY, 20, GOLD);
     } else if (e->progress.map == BONELAND_MAP) {
         const char *status = e->phase == ENCOUNTER_CLEAR ? "Terra dos Ossos limpa - siga ao norte"
