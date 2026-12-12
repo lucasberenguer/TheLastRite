@@ -1735,7 +1735,7 @@ int main(void) {
             assert(!EnemyCanBeHit(necromancer));
             enemies.necromancer.shots[0].life=1;
         }
-        UpdateEnemies(&enemies,&palace,palace.pedestal,1.3f,true,&finalHealth,100);
+        UpdateEnemies(&enemies,&palace,palace.pedestal,1.33f,true,&finalHealth,100);
         assert(enemies.necromancer.shots[0].life==0);
     }
     assert(seenSkills==(1<<12)-1 && necromancer->state==ENEMY_FALLEN);

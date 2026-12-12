@@ -7,28 +7,47 @@ enum {
     SEPULCHER, CIRCLES, STAFF, PROFANE_STEP, HALO, RUNES, BLADE, FLIGHT, CONDEMNED, BONE_BEAM, CHAINS, CORPSE
 };
 
-static const float cageRadius=116, cageClose=.67f, cageLifespan=2.22f, cageThickness=17;
-static const float beamLength=1400, beamWidth=48, beamActive=.83f;
-static const float chainLength=510, chainWidth=34, chainPull=.29f, chainCut=1.52f;
+// Recebe milissegundos e aplica +8%, arredondando a cada 0,5 ms.
+#define ATTACK_TIME(ms) (((ms) * 216 + 50) / 100 * .0005f)
+static const float cageRadius=116, cageClose=ATTACK_TIME(670), cageLifespan=ATTACK_TIME(2220), cageThickness=17;
+static const float beamLength=1400, beamWidth=48, beamActive=ATTACK_TIME(830);
+static const float chainLength=510, chainWidth=34, chainPull=ATTACK_TIME(290), chainCut=ATTACK_TIME(1520);
 static const float corpseRadius=156, chainReach=220;
-static const float flightStop=1.06f, flightImpact=1.37f, flightRadius=194;
-static const float bladeTimes[]={.39f,.75f,1.19f};
+static const float flightStop=ATTACK_TIME(1060), flightImpact=ATTACK_TIME(1370), flightRadius=194;
+static const float bladeTimes[]={ATTACK_TIME(390),ATTACK_TIME(750),ATTACK_TIME(1190)};
 static const float bladeReach[]={174,189,221};
-static const float automaticPeriod=1.12f, automaticWarning=.32f;
+static const float automaticPeriod=ATTACK_TIME(1120), automaticWarning=ATTACK_TIME(320);
+static const float automaticStart=ATTACK_TIME(1650), automaticAfterChains=ATTACK_TIME(490);
+static const float phaseTransition=ATTACK_TIME(1220), phaseOpening=ATTACK_TIME(620);
+static const float wraithPeriod=ATTACK_TIME(1000), wraithWarning=ATTACK_TIME(200);
+static const float swordWarning=ATTACK_TIME(180);
+static const float stepShot=ATTACK_TIME(730);
+static const float chainAimDelay=ATTACK_TIME(120), bladeAimLead=ATTACK_TIME(240);
+static const float damageScale=.83f;
+static const float movementScale[]={1.0f,.90f,.85f};
 enum { SPECTRAL_SWORDS=8 };
 
-static const float collapseDuration=1.15f, circleCadence=.28f, runeCadence=.30f, runeTravel=.40f;
+static const float collapseDuration=1.15f;
+static const float circleTimes[]={ATTACK_TIME(460),ATTACK_TIME(740),ATTACK_TIME(1020)};
+static const float runeTimes[]={ATTACK_TIME(520),ATTACK_TIME(820)};
+static const float runeTravel=ATTACK_TIME(400);
 static const Vector2 runes[] = {{548,382}, {1126,382}, {836,677}};
 static const struct {
     float windup, duration;
     int damage;
 } skills[] = {
-    [SEPULCHER] = {.47f, 1.19f, 27}, [CIRCLES] = {.46f, 1.53f, 34},
-    [STAFF] = {.68f, 1.39f, 0}, [PROFANE_STEP] = {.46f, 1.18f, 31},
-    [HALO] = {.49f, 1.34f, 30}, [RUNES] = {.52f, 1.71f, 37},
-    [BLADE] = {.39f, 1.64f, 49}, [FLIGHT] = {.49f, 1.82f, 62},
-    [CONDEMNED] = {.66f, 2.66f, 49}, [BONE_BEAM] = {1.17f, 2.55f, 82},
-    [CHAINS] = {.61f, 2.16f, 91}, [CORPSE] = {.91f, 1.52f, 69},
+    [SEPULCHER] = {ATTACK_TIME(470), ATTACK_TIME(1190), 27},
+    [CIRCLES] = {ATTACK_TIME(460), ATTACK_TIME(1530), 34},
+    [STAFF] = {ATTACK_TIME(680), ATTACK_TIME(1390), 0},
+    [PROFANE_STEP] = {ATTACK_TIME(460), ATTACK_TIME(1180), 31},
+    [HALO] = {ATTACK_TIME(490), ATTACK_TIME(1340), 30},
+    [RUNES] = {ATTACK_TIME(520), ATTACK_TIME(1710), 37},
+    [BLADE] = {ATTACK_TIME(390), ATTACK_TIME(1640), 49},
+    [FLIGHT] = {ATTACK_TIME(490), ATTACK_TIME(1820), 62},
+    [CONDEMNED] = {ATTACK_TIME(660), ATTACK_TIME(2660), 49},
+    [BONE_BEAM] = {ATTACK_TIME(1170), ATTACK_TIME(2550), 82},
+    [CHAINS] = {ATTACK_TIME(610), ATTACK_TIME(2160), 91},
+    [CORPSE] = {ATTACK_TIME(910), ATTACK_TIME(1520), 69},
 };
 
 bool LoadNecromancerSprites(EnemyGroup *group) {
@@ -82,8 +101,8 @@ void StartNecromancer(EnemyGroup *group, float power) {
     for(int i=1;i<=NECROMANCER_WRAITHS;i++) group->list[i].state=ENEMY_GONE;
     group->list[0]=(Enemy){.type=ENEMY_BOSS,.state=ENEMY_SPAWNING,.necromancerForm=1,
         .position={836,263},.speed=140,.power=power,.health=hp,.maxHealth=hp,
-        .attackCooldown=.65f,.lastKatanaSwing=-1};
-    group->necromancer=(NecromancerFight){.lastPlayer={836,845},.previousPlayer={836,845},.automaticClock=1.65f};
+        .attackCooldown=ATTACK_TIME(650),.lastKatanaSwing=-1};
+    group->necromancer=(NecromancerFight){.lastPlayer={836,845},.previousPlayer={836,845},.automaticClock=automaticStart};
 }
 
 void DamageNecromancer(Enemy *boss,int damage) {
@@ -110,7 +129,7 @@ static int Facing(Vector2 direction) {
 
 static void Hurt(EnemyGroup *g,const Enemy *boss,bool dodging,int *health,float damage,Vector2 source) {
     if (dodging || g->practiceInvincible || g->playerHitCooldown>0 || *health<=0) return;
-    int amount=(int)(damage*boss->power);
+    int amount=(int)(damage*boss->power*damageScale);
     ApplyPlayerHealthLoss(g,health,amount<*health ? *health-amount : 0,source);
     g->playerHitCooldown=.27f;
 }
@@ -147,7 +166,7 @@ static void SummonWraiths(EnemyGroup *g,const Clearing *map,Vector2 player) {
         if(FindFreeMapPosition(map,requested,&origin))
             *wraith=(Enemy){.position=origin,.type=ENEMY_COMMON_RANGED,.state=ENEMY_IDLE,
                 .necromancerWraith=true,.health=230,.maxHealth=230,.lastKatanaSwing=-1,
-                .dropRolled=true,.attackCooldown=1.0f};
+                .dropRolled=true,.attackCooldown=wraithPeriod};
     }
 }
 
@@ -175,12 +194,12 @@ static void UpdateWraiths(EnemyGroup *g,Vector2 player,float dt) {
             wraith->state=ENEMY_GONE;
             continue;
         }
-        if (wraith->attackCooldown>.20f && wraith->attackCooldown-dt<=.20f)
-            EmitSfxTimed(SFX_MAGIC_WARN,wraith->position,.20f);
+        if (wraith->attackCooldown>wraithWarning && wraith->attackCooldown-dt<=wraithWarning)
+            EmitSfxTimed(SFX_MAGIC_WARN,wraith->position,wraithWarning);
         wraith->attackCooldown-=dt;
         if(wraith->attackCooldown<=0) {
             Shot(g,wraith->position,Aim(wraith->position,player),590,22,false);
-            wraith->attackCooldown+=1.0f;
+            wraith->attackCooldown+=wraithPeriod;
         }
     }
 }
@@ -233,7 +252,7 @@ void ApplyNecromancerPull(const EnemyGroup *g,const Clearing *map,Vector2 *playe
     const Enemy *boss=&g->list[0];
     if(!map->necromancerArena || !ActiveSkill(boss,CHAINS) || g->necromancer.pullTime<=0) return;
     float distance=Vector2Distance(*player,boss->position);
-    float step=fminf(fmaxf(0,distance-84),g->necromancer.pullTime*1270);
+    float step=fminf(fmaxf(0,distance-84),g->necromancer.pullTime*(1270*.29f/chainPull));
     MoveMapPlayer(map,player,Vector2Scale(Aim(*player,boss->position),step));
 }
 
@@ -243,7 +262,7 @@ static Vector2 SwordOrigin(Vector2 boss,int index,float time) {
 }
 
 static float SwordRelease(int index) {
-    return skills[CONDEMNED].windup+index*.205f;
+    return ATTACK_TIME(660 + index * 205);
 }
 
 static float ClearBeamLength(const Clearing *map,Vector2 origin,Vector2 dir);
@@ -304,9 +323,9 @@ static void UpdateSkill(EnemyGroup *g,const Clearing *map,Enemy *boss,Vector2 pl
     if(skill==CONDEMNED) {
         for(int i=0;i<SPECTRAL_SWORDS;i++) {
             float release=SwordRelease(i);
-            if(Crossed(before,t,release-.18f)) {
+            if(Crossed(before,t,release-swordWarning)) {
                 fight->marks[i%3]=player;
-                EmitSfxTimed(SFX_RANGED_WARN,SwordOrigin(boss->position,i,release),.18f);
+                EmitSfxTimed(SFX_RANGED_WARN,SwordOrigin(boss->position,i,release),swordWarning);
             }
             if(Crossed(before,t,release)) {
                 Vector2 origin=SwordOrigin(boss->position,i,release);
@@ -330,7 +349,7 @@ static void UpdateSkill(EnemyGroup *g,const Clearing *map,Enemy *boss,Vector2 pl
            MapHasClearPath(map,boss->position,player)) boss->attackConnected=true;
         if(boss->attackConnected) {
             fight->pullTime=fmaxf(0,fminf(t,windup+chainPull)-fmaxf(before,windup));
-            if(Crossed(before,t,windup+chainPull+.12f)) {
+            if(Crossed(before,t,windup+chainPull+chainAimDelay)) {
                 boss->attackDirection=Aim(boss->position,player);
                 boss->facing=Facing(boss->attackDirection);
             }
@@ -355,10 +374,10 @@ static void UpdateSkill(EnemyGroup *g,const Clearing *map,Enemy *boss,Vector2 pl
     } else if (skill==SEPULCHER) {
         if(Crossed(before,t,windup))
             Fan(g,boss->position,dir,5,.20f,700,damage);
-        if(Crossed(before,t,windup+.31f))
+        if(Crossed(before,t,ATTACK_TIME(780)))
             Fan(g,boss->position,Aim(boss->position,player),4,.24f,615,damage);
     } else if (skill==CIRCLES) {
-        for(int i=0;i<3;i++) if(Crossed(before,t,windup+i*circleCadence)) {
+        for(int i=0;i<3;i++) if(Crossed(before,t,circleTimes[i])) {
             EmitSfx(SFX_AREA,fight->marks[i],1,.87f+i*.07f);
             if (Vector2Distance(player,fight->marks[i])<=93) HurtAtRange(g,boss,dodging,health,damage,fight->marks[i]);
         }
@@ -372,20 +391,20 @@ static void UpdateSkill(EnemyGroup *g,const Clearing *map,Enemy *boss,Vector2 pl
             if (Vector2LengthSqr(aim)>1) boss->attackDirection=Vector2Normalize(aim);
             boss->facing=Facing(boss->attackDirection);
         }
-        if(Crossed(before,t,windup+.27f))
+        if(Crossed(before,t,stepShot))
             Fan(g,boss->position,boss->attackDirection,5,.22f,760,damage);
     } else if (skill==HALO) {
         if(Crossed(before,t,windup))
             Fan(g,boss->position,dir,7,.18f,665,damage);
-        if(Crossed(before,t,windup+.36f))
+        if(Crossed(before,t,ATTACK_TIME(850)))
             Fan(g,boss->position,Vector2Rotate(dir,.09f),6,.18f,745,damage);
     } else if (skill==RUNES) {
         int count=2;
         if(Crossed(before,t,windup))
             SummonWraiths(g,map,player);
         for(int i=0;i<count;i++) {
-            if(Crossed(before,t,windup+i*runeCadence)) EmitSfx(SFX_AREA,fight->marks[i],1,1.15f);
-            float radius=190, age=t-windup-i*runeCadence;
+            if(Crossed(before,t,runeTimes[i])) EmitSfx(SFX_AREA,fight->marks[i],1,1.15f);
+            float radius=190, age=t-runeTimes[i];
             if (age<0 || age>runeTravel) continue;
             float distance=Vector2Distance(player,fight->marks[i]);
             float ring=radius*age/runeTravel;
@@ -395,7 +414,7 @@ static void UpdateSkill(EnemyGroup *g,const Clearing *map,Enemy *boss,Vector2 pl
         }
     } else if (skill==BLADE) {
         for(int i=0;i<3;i++) {
-            if(i>0 && Crossed(before,t,bladeTimes[i]-.24f)) {
+            if(i>0 && Crossed(before,t,bladeTimes[i]-bladeAimLead)) {
                 boss->attackDirection=Aim(boss->position,player);
                 boss->facing=Facing(boss->attackDirection);
             }
@@ -410,7 +429,8 @@ static void UpdateSkill(EnemyGroup *g,const Clearing *map,Enemy *boss,Vector2 pl
         float active=fmaxf(0,fminf(t,flightStop)-fmaxf(before,windup));
         if(active>0) {
             Vector2 origin=boss->position;
-            MoveEnemy(map,boss,Vector2Scale(dir,active*1190));
+            float speed=1190*(1.06f-.49f)/(flightStop-windup);
+            MoveEnemy(map,boss,Vector2Scale(dir,active*speed));
             Vector2 travel=Vector2Subtract(boss->position,origin);
             float length=Vector2LengthSqr(travel);
             float along=length>0 ? Clamp(Vector2DotProduct(Vector2Subtract(player,origin),travel)/length,0,1) : 0;
@@ -426,10 +446,10 @@ static void UpdateSkill(EnemyGroup *g,const Clearing *map,Enemy *boss,Vector2 pl
        MapHasClearPath(map,boss->position,player))
         Hurt(g,boss,dodging,health,78,boss->position);
 
-    if(t>=skills[skill].duration || (skill==CHAINS && !boss->attackConnected && t>=1.32f)) {
+    if(t>=skills[skill].duration || (skill==CHAINS && !boss->attackConnected && t>=ATTACK_TIME(1320))) {
         boss->state=ENEMY_IDLE;
         boss->stateTime=0;
-        boss->attackCooldown=boss->necromancerForm==3?.13f:.27f;
+        boss->attackCooldown=boss->necromancerForm==3?ATTACK_TIME(130):ATTACK_TIME(270);
     }
 }
 
@@ -443,13 +463,13 @@ void UpdateNecromancer(EnemyGroup *g,const Clearing *map,Vector2 player,float dt
     if(boss->guardianPhase==GUARDIAN_PHASE_TRANSITION || boss->state==ENEMY_DIE) {
         for(int i=0;i<NECROMANCER_SHOTS;i++) fight->shots[i].life=0;
         for(int i=0;i<NECROMANCER_WRAITHS;i++) g->list[i+1].state=ENEMY_GONE;
-        fight->automaticClock=1.65f;
+        fight->automaticClock=automaticStart;
         fight->automaticVolley=0;
-        if(boss->guardianPhase==GUARDIAN_PHASE_TRANSITION && boss->stateTime>=1.22f) {
+        if(boss->guardianPhase==GUARDIAN_PHASE_TRANSITION && boss->stateTime>=phaseTransition) {
             boss->necromancerForm++;
             boss->guardianPhase=GUARDIAN_PHASE_ONE;
             boss->stateTime=0;
-            boss->attackCooldown=.62f;
+            boss->attackCooldown=phaseOpening;
             fight->rotation=0;
         } else if(boss->state==ENEMY_DIE && boss->stateTime>=collapseDuration) {
             boss->state=ENEMY_FALLEN;
@@ -495,12 +515,13 @@ void UpdateNecromancer(EnemyGroup *g,const Clearing *map,Vector2 player,float dt
             if (boss->state==ENEMY_WALK && distance>1) {
                 boss->walkTime+=dt*(form==3?1.45f:1);
                 float pace=form==3?2.40f:retreat?-1.02f:1.12f;
-                MoveEnemy(map,boss,Vector2Scale(delta,dt*boss->speed*pace/distance));
+                float speed=boss->speed*pace*movementScale[form-1];
+                MoveEnemy(map,boss,Vector2Scale(delta,dt*speed/distance));
             }
         }
     }
     if(boss->necromancerForm==3 && ActiveSkill(boss,CHAINS)) {
-        fight->automaticClock=fmaxf(fight->automaticClock,.49f);
+        fight->automaticClock=fmaxf(fight->automaticClock,automaticAfterChains);
     } else if(boss->necromancerForm==3) {
         float before=fight->automaticClock;
         fight->automaticClock-=dt;
@@ -584,7 +605,7 @@ static void DrawComboFloor(const EnemyGroup *g,const Enemy *boss) {
         if(t<hit+beamActive) DrawLane(origin,dir,fight->beamReach,beamWidth,.78f);
     } else if(boss->bossAttack==CHAINS) {
         if(t<hit) DrawLane(origin,dir,chainLength,chainWidth,.46f+.40f*t/hit);
-        if(boss->attackConnected && t>=hit+chainPull+.12f && t<chainCut+.24f) {
+        if(boss->attackConnected && t>=hit+chainPull+chainAimDelay && t<chainCut+.24f) {
             if(t<chainCut)
                 DrawCircleSector(origin,chainReach,heading-90,heading+90,32,Fade(VIOLET,.33f));
             else
@@ -615,14 +636,14 @@ static void DrawComboForeground(const EnemyGroup *g,const Enemy *boss,Vector2 pl
             float release=SwordRelease(i);
             if(t>=release) continue;
             Vector2 point=SwordOrigin(origin,i,t);
-            Vector2 aim=t>=release-.18f?Aim(point,fight->marks[i%3]):Aim(origin,point);
+            Vector2 aim=t>=release-swordWarning?Aim(point,fight->marks[i%3]):Aim(origin,point);
             float angle=atan2f(aim.y,aim.x)*RAD2DEG;
             float opacity=Clamp(t*4-i*.07f,0,1);
             point.y-=20;
             Vector2 trace=Vector2Subtract(point,Vector2Scale(aim,29));
             DrawCircleV(trace,5+2*sinf(t*12+i),Fade(VIOLET,opacity*.58f));
             DrawComboArt(g,ART_SWORD,point,(Vector2){88,37},(Vector2){44,18.5f},angle,
-                         Fade(t>=release-.18f?WHITE:(Color){185,140,255,255},opacity));
+                         Fade(t>=release-swordWarning?WHITE:(Color){185,140,255,255},opacity));
         }
     } else if(boss->bossAttack==BONE_BEAM) {
         float growth=Clamp((t-(cageClose-.19f))/.19f,0,1)*Clamp((cageLifespan-t)/.18f,0,1);
@@ -688,7 +709,7 @@ static void DrawComboForeground(const EnemyGroup *g,const Enemy *boss,Vector2 pl
 }
 
 static int BladeStrike(float time) {
-    for(int i=2;i>0;i--) if(time>=bladeTimes[i]-.24f) return i;
+    for(int i=2;i>0;i--) if(time>=bladeTimes[i]-bladeAimLead) return i;
     return 0;
 }
 
@@ -719,7 +740,7 @@ static void DrawFloor(const EnemyGroup *g,const Enemy *boss) {
         int count=skill==RUNES?2:3;
         for(int i=0;i<count;i++) {
             Vector2 mark=fight->marks[i];
-            float age=t-windup-i*(skill==CIRCLES?circleCadence:runeCadence);
+            float age=t-(skill==CIRCLES?circleTimes[i]:runeTimes[i]);
             float range=skill==CIRCLES?93:190;
             if(age<0) {
                 float glow=Clamp(1+age*.7f,.20f,.80f);
@@ -731,7 +752,7 @@ static void DrawFloor(const EnemyGroup *g,const Enemy *boss) {
                 DrawRing(mark,fmaxf(0,radius-9),radius,0,360,40,Fade(warning,1-age/runeTravel));
             }
         }
-    } else if(skill==PROFANE_STEP && t<windup+.27f) {
+    } else if(skill==PROFANE_STEP && t<stepShot) {
         DrawEllipse((int)fight->marks[0].x,(int)fight->marks[0].y,39,18,Fade(PURPLE,.45f));
         DrawCircleLines((int)fight->marks[0].x,(int)fight->marks[0].y,37,Fade(VIOLET,.67f));
     } else if(skill==FLIGHT) {
@@ -836,25 +857,25 @@ void DrawNecromancer(const EnemyGroup *g,Vector2 player,bool foreground) {
             float impact=windup;
             frame=t<impact*.55f?0:t<impact?1:t<impact+.24f?2:3;
             if(skill==CONDEMNED && t>=windup && t<SwordRelease(SPECTRAL_SWORDS-1)+.15f)
-                frame=fmodf(t-windup,.205f)<.11f?2:1;
+                frame=fmodf(t-windup,ATTACK_TIME(205))<ATTACK_TIME(110)?2:1;
             if(skill==BONE_BEAM && t>=windup && t<windup+beamActive) frame=2;
             if(skill==CHAINS && boss->attackConnected && t<chainCut+.27f)
                 frame=t<windup?1:t<windup+chainPull?2:1;
             if(skill==FLIGHT && t>=impact)
                 frame=t<flightStop?2:t<flightImpact?1:t<flightImpact+.17f?2:3;
-            if (skill==PROFANE_STEP) frame=t<windup*.55f?0:t<windup+.27f?1:t<1.15f?2:3;
+            if (skill==PROFANE_STEP) frame=t<windup*.55f?0:t<stepShot?1:t<ATTACK_TIME(1150)?2:3;
             if ((skill==RUNES) && t>=impact && t<impact+.82f) frame=2;
             if(skill==FLIGHT && t>=windup && t<flightStop)
                 offset=-72*sinf(PI*(t-windup)/(flightStop-windup));
             if(skill==PROFANE_STEP && t<windup) alpha=1-.84f*t/windup;
         } else if(boss->guardianPhase==GUARDIAN_PHASE_TRANSITION) {
-            float glow=Clamp(t/1.22f,0,1);
+            float glow=Clamp(t/phaseTransition,0,1);
             DrawRing(boss->position,38+glow*126,47+glow*126,0,360,36,Fade(VIOLET,1-glow));
             texture=g->necromancerSkills[form];
             row=3; frame=(int)Clamp(t*3.1f,0,3);
         }
         bool chainCutting=action && boss->bossAttack==CHAINS && boss->attackConnected &&
-            t>=skills[CHAINS].windup+chainPull+.12f && t<chainCut+.42f;
+            t>=skills[CHAINS].windup+chainPull+chainAimDelay && t<chainCut+.42f;
         bool blade=action && (boss->bossAttack==BLADE || chainCutting);
         if(blade) {
             texture=g->necromancerBlade;

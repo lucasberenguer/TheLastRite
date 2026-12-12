@@ -752,7 +752,7 @@ static void CheckNecromancerPressure(void) {
     boss->state=ENEMY_IDLE;
     boss->attackCooldown=0;
     UpdateNecromancer(&group,&map,player,.01f,false,&health);
-    UpdateNecromancer(&group,&map,player,.48f,false,&health);
+    UpdateNecromancer(&group,&map,player,.52f,false,&health);
     assert(CountNecromancerShots(&group)==5);
 
     StartNecromancer(&group,1);
@@ -760,11 +760,11 @@ static void CheckNecromancerPressure(void) {
     boss->attackCooldown=0;
     group.necromancer.rotation=2;
     UpdateNecromancer(&group,&map,player,.01f,false,&health);
-    UpdateNecromancer(&group,&map,player,.69f,false,&health);
+    UpdateNecromancer(&group,&map,player,.74f,false,&health);
     Enemy *wraith=&group.list[1];
     assert(wraith->necromancerWraith && wraith->health==230 && wraith->maxHealth==230);
     assert(CountNecromancerShots(&group)==0);
-    UpdateNecromancer(&group,&map,player,.99f,true,&health);
+    UpdateNecromancer(&group,&map,player,1.07f,true,&health);
     assert(CountNecromancerShots(&group)==0);
     UpdateNecromancer(&group,&map,player,.02f,true,&health);
     assert(CountNecromancerShots(&group)==2);
@@ -794,7 +794,18 @@ static void CheckNecromancerPressure(void) {
     group.necromancer.shots[0]=(NecromancerShot){.position=player,.life=1,.damage=43};
     health=100;
     UpdateNecromancer(&group,&map,player,.01f,false,&health);
-    assert(health==42); /* 43 x 0.90 x 1.5, then truncated. */
+    assert(health==52); /* 43 x 0.90 x 1.5 x 0.83, then truncated. */
+
+    const float approachSpeeds[] = {156.8f,141.12f,285.6f};
+    for (int form=1; form<=3; form++) {
+        StartNecromancer(&group,1);
+        boss->state=ENEMY_IDLE;
+        boss->necromancerForm=form;
+        boss->attackCooldown=2;
+        Vector2 origin=boss->position;
+        UpdateNecromancer(&group,&map,player,.1f,false,&health);
+        assert(fabsf(Vector2Distance(origin,boss->position)-.1f*approachSpeeds[form-1])<.01f);
+    }
 }
 
 static void StartNecromancerAuditSkill(EnemyGroup *group,int form,int rotation) {
@@ -815,15 +826,15 @@ static void CheckNecromancerCombos(void) {
     int health=100;
     StartNecromancerAuditSkill(&group,1,1);
     UpdateNecromancer(&group,&map,target,.01f,false,&health);
-    UpdateNecromancer(&group,&map,target,.45f,false,&health);
+    UpdateNecromancer(&group,&map,target,.49f,false,&health);
     assert(health==100);
     UpdateNecromancer(&group,&map,target,.02f,false,&health);
-    assert(health==70);
+    assert(health==75);
 
     health=100;
     StartNecromancerAuditSkill(&group,1,3);
     UpdateNecromancer(&group,&map,target,.01f,false,&health);
-    UpdateNecromancer(&group,&map,target,.65f,false,&health);
+    UpdateNecromancer(&group,&map,target,.70f,false,&health);
     assert(CountNecromancerShots(&group)==0);
     UpdateNecromancer(&group,&map,target,.04f,false,&health);
     assert(group.necromancer.shots[0].life>0 && group.necromancer.shots[0].sword);
@@ -844,8 +855,8 @@ static void CheckNecromancerCombos(void) {
     MoveNecromancerPlayer(&group,&map,&player,(Vector2){0,100});
     assert(player.y<target.y+116);
     UpdateNecromancer(&group,&map,target,.53f,false,&health);
-    assert(health==27);
-    UpdateNecromancer(&group,&map,target,.70f,true,&health);
+    assert(health==39);
+    UpdateNecromancer(&group,&map,target,.90f,true,&health);
     player=target;
     MoveNecromancerPlayer(&group,&map,&player,(Vector2){155,0});
     assert(player.x>target.x+145);
@@ -865,8 +876,8 @@ static void CheckNecromancerCombos(void) {
     group.list[1]=(Enemy){.necromancerWraith=true,.health=230,.maxHealth=230,
                          .state=ENEMY_IDLE,.position=target,.attackCooldown=.1f};
     UpdateNecromancer(&group,&map,target,.01f,false,&health);
-    UpdateNecromancer(&group,&map,target,.92f,false,&health);
-    assert(health==38);
+    UpdateNecromancer(&group,&map,target,.99f,false,&health);
+    assert(health==49);
 
     health=100;
     StartNecromancerAuditSkill(&group,3,2);
@@ -891,12 +902,12 @@ static void CheckNecromancerCombos(void) {
     StartNecromancerAuditSkill(&group,3,1);
     UpdateNecromancer(&group,&map,target,.01f,false,&health);
     Vector2 flanking={986,670};
-    UpdateNecromancer(&group,&map,flanking,1.07f,true,&health);
+    UpdateNecromancer(&group,&map,flanking,1.16f,true,&health);
     Vector2 landing=group.list[0].position;
     assert(landing.y>900 && health==100);
     Vector2 nearLanding={landing.x+120,landing.y};
-    UpdateNecromancer(&group,&map,nearLanding,.31f,false,&health);
-    assert(health==22);
+    UpdateNecromancer(&group,&map,nearLanding,.33f,false,&health);
+    assert(health==36);
 
     DamageNecromancer(&group.list[0],group.list[0].maxHealth);
     UpdateNecromancer(&group,&map,target,.85f,false,&health);

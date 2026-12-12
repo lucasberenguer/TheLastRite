@@ -1,5 +1,19 @@
 # Jogo PIF — continuidade entre computadores e chats
 
+## Tempos de ataque do Necromante (11/12/2026)
+
+- **Implementado:** avisos, impactos, intervalos de combos, durações de habilidades e pausas entre ataques e transformações receberam +8%, com arredondamento ao meio milissegundo. A pausa entre habilidades é de 0,2915 s nas formas 1 e 2 e 0,1405 s na forma 3.
+- **Implementado:** o puxão das Correntes e o avanço da Investida Alada percorrem a mesma distância no tempo maior. O dano, a locomoção entre ataques e a invulnerabilidade do jogador após um acerto mantêm os valores anteriores.
+- **Validação:** build Release em `out/review/balanceamento/JogoPiF.exe`. Passaram `enemy_audit` e `clearing_encounter`.
+- **Pendente:** avaliar o ritmo dos ataques em partida.
+
+## Balanceamento do Necromante (11/12/2026)
+
+- **Implementado:** todo dano aplicado pelo Necromante, incluindo projéteis de espectros e rajadas automáticas, recebe fator 0,83 antes do truncamento para PV inteiros.
+- **Implementado:** a locomoção entre ataques caiu 10% na segunda forma e 15% na terceira. A perseguição na forma final passou de 336 para 285,6 px/s. Os tempos das habilidades e o movimento da Investida Alada permanecem iguais.
+- **Validação:** build Release em `out/review/balanceamento/JogoPiF.exe`. Passaram `enemy_audit`, que verifica o dano e as velocidades, e `clearing_encounter`.
+- **Pendente:** avaliar a dificuldade resultante em partida.
+
 ## Renderização das Capelas e da Terra dos Ossos (11/12/2026)
 
 - **Implementado:** os fundos carregados com máscaras de colisão usam RGBA na GPU. A composição final do mundo é opaca. Capela do Anjo, Porão, Capela Invertida e Terra dos Ossos usam uma textura compacta para os recortes de primeiro plano, com cor da arte original e transparência da máscara.

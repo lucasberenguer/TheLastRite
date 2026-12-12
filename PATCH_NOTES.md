@@ -257,27 +257,29 @@ Todo o cálculo é aditivo, acumulativo e sem teto. O dano final aplicado em cad
 
 ### 6.5 Necromante (`map = 8`)
 - **Vida Base**: `4.200` PV.
-- **Velocidade**: `140 px/s` (Formas 1 e 2) / perseguição de `336 px/s` (Forma 3).
+- **Movimento entre ataques.** Forma 1 a `156.8 px/s` na aproximação e `142.8 px/s` no recuo. Forma 2 a `141.12 px/s` na aproximação e `128.52 px/s` no recuo (−10%). Forma 3 a `285.6 px/s` na perseguição (−15%).
 - **Fases (3 Formas)**:
   - **Forma 1**: `100%` a `70%` (`4.200` -> `2.940` PV).
   - **Forma 2**: `70%` a `35%` (`2.940` -> `1.470` PV).
-  - **Forma 3**: `35%` a `0%` (`1.470` -> `0` PV). Rajadas automáticas de `7`/`11` projéteis a cada `1.12 s` (aviso `0.32 s`).
+  - **Forma 3**: `35%` a `0%` (`1.470` -> `0` PV). Rajadas automáticas de `7`/`11` projéteis a cada `1.2095 s` (aviso `0.3455 s`).
 - **Invulnerabilidade do jogador após acerto**: `0.27 s` (`playerHitCooldown`).
+- **Dano efetivo.** Multiplica pelo poder do chefe e por `0.83`, com truncamento para PV inteiros. Ataques à distância também usam o fator `0.90`. Isso abrange as rajadas automáticas e os projéteis dos espectros.
+- **Pausa entre habilidades.** `0.2915 s` nas formas 1 e 2 e `0.1405 s` na forma 3 após terminar a ação. Cada transformação dura `1.3175 s` e inicia a nova forma com `0.6695 s` de espera. Os tempos de habilidade receberam +8%, arredondados ao meio milissegundo mais próximo.
 
 | Habilidade (`skills[]`) | Dano Base | Aviso (`windup`) | Duração Total | Alcance / Geometria / Observações |
 | --- | --- | --- | --- | --- |
-| Sepulcro (`SEPULCHER`) | `27` | `0.47 s` | `1.19 s` | Ataque da Forma 1 |
-| Círculos (`CIRCLES`) | `34` | `0.46 s` | `1.53 s` | Cadência `0.28 s` entre círculos |
-| Cajado / Invocação (`STAFF`) | `0` | `0.68 s` | `1.39 s` | Invoca espectros/caveiras |
-| Passo Profano (`PROFANE_STEP`) | `31` | `0.46 s` | `1.18 s` | Deslocamento + impacto |
-| Halo (`HALO`) | `30` | `0.49 s` | `1.34 s` | Onda radial |
-| Runas (`RUNES`) | `37` | `0.52 s` | `1.71 s` | 3 pontos fixos, cadência `0.30 s`, viagem `0.40 s` |
-| Lâminas dos Condenados (`CONDEMNED`) | `49` | `0.66 s` | `2.66 s` | Dispara `8` espadas espectrais em cadência |
-| Prisão + Raio da Morte (`BONE_BEAM`) | `82` | `1.17 s` | `2.55 s` | Prisão fecha em `360°` aos `0.67 s` (raio `116 px`, dura `2.22 s`); raio de `1400 x 48 px` |
-| Explosão Cadavérica (`CORPSE`) | `69` | `0.91 s` | `1.52 s` | Raio `156 px`; cancelável ao destruir a caveira marcada |
-| Combo de Lâmina (`BLADE`) | `49` / `57` / `65` | `0.39 s` | `1.64 s` | 3 cortes (`0.39 s`, `0.75 s`, `1.19 s`) com alcances `174`, `189`, `221 px` |
-| Investida Alada (`FLIGHT`) | `62` (voo) / `78` (aterrissagem) | `0.49 s` | `1.82 s` | Parada `1.06 s`, impacto `1.37 s`, raio `194 px` |
-| Correntes do Submundo (`CHAINS`) | `91` | `0.61 s` | `2.16 s` | Faixa `510 x 34 px`, puxão `0.29 s`, corte aos `1.52 s` (alcance `220 px`) |
+| Sepulcro (`SEPULCHER`) | `27` | `0.5075 s` | `1.285 s` | Segunda rajada aos `0.8425 s` |
+| Círculos (`CIRCLES`) | `34` | `0.497 s` | `1.6525 s` | Impactos aos `0.497 s`, `0.799 s` e `1.1015 s` |
+| Cajado / Invocação (`STAFF`) | `0` | `0.7345 s` | `1.501 s` | Espectros disparam a cada `1.08 s` desde a invocação, com aviso de `0.216 s` |
+| Passo Profano (`PROFANE_STEP`) | `31` | `0.497 s` | `1.2745 s` | Deslocamento aos `0.497 s` e disparos aos `0.7885 s` |
+| Halo (`HALO`) | `30` | `0.529 s` | `1.447 s` | Duas rajadas aos `0.529 s` e `0.918 s` |
+| Runas (`RUNES`) | `37` | `0.5615 s` | `1.847 s` | Anéis aos `0.5615 s` e `0.8855 s`, com expansão de `0.432 s` |
+| Lâminas dos Condenados (`CONDEMNED`) | `49` | `0.713 s` | `2.873 s` | Oito espadas espaçadas por cerca de `0.2215 s`, com aviso individual de `0.1945 s` |
+| Prisão + Raio da Morte (`BONE_BEAM`) | `82` | `1.2635 s` | `2.754 s` | Prisão fechada de `0.7235 s` a `2.3975 s`. Feixe ativo por `0.8965 s` |
+| Explosão Cadavérica (`CORPSE`) | `69` | `0.983 s` | `1.6415 s` | Raio `156 px`, cancelável ao destruir a caveira marcada |
+| Combo de Lâmina (`BLADE`) | `49` / `57` / `65` | `0.421 s` | `1.771 s` | Cortes aos `0.421 s`, `0.81 s` e `1.285 s` |
+| Investida Alada (`FLIGHT`) | `62` (voo) / `78` (aterrissagem) | `0.529 s` | `1.9655 s` | Para aos `1.145 s`, impacto aos `1.4795 s`, raio `194 px` |
+| Correntes do Submundo (`CHAINS`) | `91` | `0.659 s` | `2.333 s` (ou `1.4255 s` se errar) | Puxão de `0.313 s` e corte aos `1.6415 s` |
 
 ---
 
