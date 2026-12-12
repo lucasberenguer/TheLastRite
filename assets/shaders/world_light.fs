@@ -98,5 +98,6 @@ void main()
     emission *= .85 / max(light, .85);
     float surface = smoothstep(0.0, .18, max(scene.r, max(scene.g, scene.b)));
     vec3 lit = ambient * (1.0 - min(shadowShade, .22)) + (1.0 - ambient) * emission * surface * .55;
-    finalColor = vec4(clamp(lit, 0.0, 1.0), scene.a);
+    // The world already includes its background and every translucent layer.
+    finalColor = vec4(clamp(lit, 0.0, 1.0), 1.0);
 }

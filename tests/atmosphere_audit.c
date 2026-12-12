@@ -146,6 +146,7 @@ static Image RenderWarmLight(const Clearing *map, Camera2D camera, Vector2 feet,
     DrawTexturePro(hero,source,destination,(Vector2){0},0,WHITE);
     EndAtmosphereActors();
     SetAtmosphereLighting(true);
+    DrawClearingForeground(map,feet);
     DrawAtmosphereAbove(map);
     EndMode2D();
     DrawWorldFrame(camera,&scene);
@@ -219,6 +220,28 @@ static int CheckCampaignLighting(void) {
         Camera2D camera={{WIDTH*.5f,HEIGHT*.5f},Vector2Scale(size,.5f),0,fminf(WIDTH/size.x,HEIGHT/size.y)};
         Image lit=RenderWarmLight(&map,camera,near,true);
         Image unlit=RenderWarmLight(&map,camera,near,false);
+        if (id <= 6) {
+            Image background = LoadImageFromTexture(map.background);
+            Image foreground = LoadImageFromTexture(map.foreground);
+            if (!background.data || !foreground.data || !map.foregroundPartCount) {
+                failures++;
+            } else for (int partIndex = 0; partIndex < map.foregroundPartCount; partIndex++) {
+                MapForegroundPart part = map.foregroundParts[partIndex];
+                int visible = 0;
+                for (int y = 0; y < (int)part.source.height; y += 3) {
+                    for (int x = 0; x < (int)part.source.width; x += 3) {
+                        Color pixel = GetImageColor(foreground, (int)part.source.x+x, (int)part.source.y+y);
+                        if (!pixel.a) continue;
+                        Color expected = GetImageColor(background, (int)part.position.x+x, (int)part.position.y+y);
+                        if (pixel.r != expected.r || pixel.g != expected.g || pixel.b != expected.b) failures++;
+                        visible++;
+                    }
+                }
+                if (!visible) failures++;
+            }
+            if (background.data) UnloadImage(background);
+            if (foreground.data) UnloadImage(foreground);
+        }
         Vector2 body=GetWorldToScreen2D(Vector2Add(near,(Vector2){0,-44}),camera);
         Vector2 tip=Vector2Add(near,Vector2Scale(PlayerShadowDirection(&map,near),40));
         double actorGain=LightGain(lit,unlit,body,8);

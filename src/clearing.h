@@ -6,6 +6,13 @@
 #include "scene_lighting.h"
 
 enum { CLEARING_ALTAR_RADIUS = 72 };
+enum { MAP_FOREGROUND_PARTS = 10 };
+
+typedef struct MapForegroundPart {
+    Rectangle source;
+    Vector2 position;
+    float depth;
+} MapForegroundPart;
 
 typedef struct MapObstacle {
     Vector2 vertices[16];
@@ -18,6 +25,8 @@ typedef struct Clearing {
     Texture2D background;
     Texture2D collisionGuide;
     Texture2D foreground;
+    MapForegroundPart foregroundParts[MAP_FOREGROUND_PARTS];
+    int foregroundPartCount;
     Color *collisionPixels;
     Rectangle playableBounds;
     Vector2 boundary[192];
@@ -57,6 +66,7 @@ void DrawClearing(const Clearing *clearing);
 void CollectMapLights(const Clearing *map, bool altarOpen, float time, SceneLights *scene);
 void DrawClearingAltarGlow(const Clearing *clearing, float time);
 void DrawClearingForeground(const Clearing *clearing, Vector2 player);
+void DrawMapForegroundPart(const Clearing *map, int index);
 void DrawClearingCollisionGuide(const Clearing *clearing);
 bool IsClearingBlocked(const Clearing *clearing, Vector2 point);
 bool IsMapActorBlocked(const Clearing *map, Vector2 point);

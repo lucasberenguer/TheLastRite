@@ -1,5 +1,12 @@
 # Jogo PIF — continuidade entre computadores e chats
 
+## Renderização das Capelas e da Terra dos Ossos (11/12/2026)
+
+- **Implementado:** os fundos carregados com máscaras de colisão usam RGBA na GPU. A composição final do mundo é opaca. Capela do Anjo, Porão, Capela Invertida e Terra dos Ossos usam uma textura compacta para os recortes de primeiro plano, com cor da arte original e transparência da máscara.
+- **Implementado:** os recortes de pedra e pilares da Terra dos Ossos são desenhados conforme a profundidade dos pés de cada monstro e do jogador. Um monstro na frente de um pilar aparece inteiro mesmo quando o jogador está atrás dele.
+- **Validação:** build Release em `out/review/balanceamento/JogoPiF.exe`. Passaram os testes de iluminação da campanha, água da Clareira, luz do Cemitério e da Vila, inimigos, encontros, colisão e conectividade. A auditoria conferiu os pixels dos recortes e gerou capturas do monstro à frente e atrás do pilar em `out/review/balanceamento/audit/boneland_pillar_*.png`.
+- **Pendente:** repetir no equipamento das fotos o percurso Capela do Anjo → Porão → Capela Invertida. O fundo preto e os retângulos nos pilares não se reproduziram no renderizador local.
+
 ## Tempo de reação e leitura dos ataques do Coveiro (11/12/2026)
 
 - **Implementado:** a pazada tem 0,60 s de preparo nas duas fases e dura 1,02 s. O setor laranja aparece durante todo o preparo. As recargas continuam em 2,00 s e 1,65 s a partir do início do golpe.

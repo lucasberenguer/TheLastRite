@@ -190,6 +190,24 @@ void ConfigureCemeteryBoundary(Clearing *map) {
     }
 }
 
+static const Rectangle chapelOverhangs[] = {
+    {158, 348, 48, 142}, {154, 490, 51, 151},
+    {363, 357, 51, 138}, {357, 492, 51, 150},
+    {869, 357, 51, 138}, {873, 492, 51, 151},
+    {1073, 348, 51, 143}, {1075, 491, 52, 151},
+    {580, 264, 121, 56}, {565, 573, 150, 130}
+};
+
+static const Rectangle basementOverhangs[] = {
+    {249, 155, 61, 71}, {970, 155, 63, 71},
+    {248, 451, 63, 63}, {970, 451, 64, 63}
+};
+
+/* Back to front, in the same 1280 x 720 space as the silhouettes. */
+static const Rectangle bonelandOverhangs[] = {
+    {1023, 179, 51, 106}, {196, 214, 63, 87}, {1040, 390, 55, 90}
+};
+
 static bool LoadMapForeground(Clearing *clearing, const char *backgroundPath,
                               const char *maskPath) {
     Image foregroundImage = LoadImage(backgroundPath);
@@ -221,6 +239,58 @@ static bool LoadMapForeground(Clearing *clearing, const char *backgroundPath,
         return false;
     }
     SetTextureFilter(clearing->foreground, TEXTURE_FILTER_POINT);
+    return true;
+}
+
+static bool LoadForegroundParts(Clearing *map, const char *backgroundPath, const char *maskPath,
+                                const Rectangle *regions, int count) {
+    Image background = LoadImage(backgroundPath);
+    Image mask = LoadImage(maskPath);
+    Color *colors = background.data ? LoadImageColors(background) : NULL;
+    Color *silhouettes = mask.data ? LoadImageColors(mask) : NULL;
+    int width = map->background.width, height = map->background.height;
+    bool compatible = colors && silhouettes && background.width == width && background.height == height &&
+        mask.width == width && mask.height == height;
+    if (compatible) {
+        float sx = width / 1280.0f, sy = height / 720.0f;
+        int atlasWidth = 0, atlasHeight = 0;
+        for (int i = 0; i < count; i++) {
+            Rectangle region = regions[i];
+            int x = (int)floorf(region.x * sx), y = (int)floorf(region.y * sy);
+            int right = (int)ceilf((region.x + region.width) * sx);
+            int bottom = (int)ceilf((region.y + region.height) * sy);
+            map->foregroundParts[i] = (MapForegroundPart){
+                {atlasWidth, 0, right - x, bottom - y}, {x, y}, (region.y + region.height) * sy
+            };
+            atlasWidth += right - x;
+            if (bottom - y > atlasHeight) atlasHeight = bottom - y;
+        }
+        Image atlas = GenImageColor(atlasWidth, atlasHeight, BLANK);
+        if (atlas.data) {
+            Color *pixels = atlas.data;
+            for (int i = 0; i < count; i++) {
+                MapForegroundPart part = map->foregroundParts[i];
+                for (int y = 0; y < (int)part.source.height; y++) {
+                    int from = ((int)part.position.y + y) * width + (int)part.position.x;
+                    int to = y * atlasWidth + (int)part.source.x;
+                    for (int x = 0; x < (int)part.source.width; x++) {
+                        Color color = colors[from + x];
+                        color.a = silhouettes[from + x].a;
+                        pixels[to + x] = color;
+                    }
+                }
+            }
+            map->foreground = LoadTextureFromImage(atlas);
+            UnloadImage(atlas);
+        }
+    }
+    if (colors) UnloadImageColors(colors);
+    if (silhouettes) UnloadImageColors(silhouettes);
+    if (background.data) UnloadImage(background);
+    if (mask.data) UnloadImage(mask);
+    if (!map->foreground.id) return false;
+    SetTextureFilter(map->foreground, TEXTURE_FILTER_POINT);
+    map->foregroundPartCount = count;
     return true;
 }
 
@@ -262,7 +332,12 @@ void ConfigureVillageBoundary(Clearing *map) {
 
 static bool LoadMapWithCollision(Clearing *map, const char *bgPath, const char *colPath) {
     *map = (Clearing){0};
-    map->background = LoadTexture(bgPath);
+    Image background = LoadImage(bgPath);
+    if (!background.data) return false;
+    // Map backgrounds are opaque. Use the same GPU format for RGB and RGBA PNGs.
+    ImageFormat(&background, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    map->background = LoadTextureFromImage(background);
+    UnloadImage(background);
     if (!map->background.id) return false;
     SetTextureFilter(map->background, TEXTURE_FILTER_POINT);
     Image colImg = LoadImage(colPath);
@@ -300,7 +375,8 @@ bool InitVillage(Clearing *map) {
 
 bool InitChapel(Clearing *map) {
     if (!LoadMapWithCollision(map, "assets/capela.png", "assets/capela_collision.png")) return false;
-    if (!LoadMapForeground(map, "assets/capela.png", "assets/capela_foreground_mask.png")) {
+    if (!LoadForegroundParts(map, "assets/capela.png", "assets/capela_foreground_mask.png",
+                             chapelOverhangs, 10)) {
         UnloadClearing(map);
         return false;
     }
@@ -314,7 +390,8 @@ bool InitChapel(Clearing *map) {
 
 bool InitChapelBasement(Clearing *map) {
     if (!LoadMapWithCollision(map, "assets/capela_porao.png", "assets/capela_porao_collision.png")) return false;
-    if (!LoadMapForeground(map, "assets/capela_porao.png", "assets/capela_porao_foreground_mask.png")) {
+    if (!LoadForegroundParts(map, "assets/capela_porao.png", "assets/capela_porao_foreground_mask.png",
+                             basementOverhangs, 4)) {
         UnloadClearing(map);
         return false;
     }
@@ -328,7 +405,8 @@ bool InitChapelBasement(Clearing *map) {
 
 bool InitInvertedChapel(Clearing *map) {
     if (!LoadMapWithCollision(map, "assets/capela_invertida.png", "assets/capela_collision.png")) return false;
-    if (!LoadMapForeground(map, "assets/capela_invertida.png", "assets/capela_foreground_mask.png")) {
+    if (!LoadForegroundParts(map, "assets/capela_invertida.png", "assets/capela_foreground_mask.png",
+                             chapelOverhangs, 8)) {
         UnloadClearing(map);
         return false;
     }
@@ -446,8 +524,8 @@ void CollectMapLights(const Clearing *map, bool altarOpen, float time, SceneLigh
 bool InitBoneland(Clearing *map) {
     if (!LoadMapWithCollision(map, "assets/terra_dos_ossos.png",
                              "assets/terra_dos_ossos_collision.png")) return false;
-    if (!LoadMapForeground(map, "assets/terra_dos_ossos.png",
-                           "assets/terra_dos_ossos_foreground_mask.png")) {
+    if (!LoadForegroundParts(map, "assets/terra_dos_ossos.png",
+                            "assets/terra_dos_ossos_foreground_mask.png", bonelandOverhangs, 3)) {
         UnloadClearing(map);
         return false;
     }
@@ -615,25 +693,18 @@ static const Rectangle villageOverhangs[] = {
     {725, 581, 128, 63}, {917, 550, 155, 86}
 };
 
-static const Rectangle chapelOverhangs[] = {
-    {158, 348, 48, 142}, {154, 490, 51, 151},
-    {363, 357, 51, 138}, {357, 492, 51, 150},
-    {869, 357, 51, 138}, {873, 492, 51, 151},
-    {1073, 348, 51, 143}, {1075, 491, 52, 151},
-    {580, 264, 121, 56}, {565, 573, 150, 130}
-};
-
-static const Rectangle basementOverhangs[] = {
-    {249, 155, 61, 71}, {970, 155, 63, 71},
-    {248, 451, 63, 63}, {970, 451, 64, 63}
-};
-
-static const Rectangle bonelandOverhangs[] = {
-    {196, 214, 63, 87}, {1023, 179, 51, 106}, {1040, 390, 55, 90}
-};
+void DrawMapForegroundPart(const Clearing *map, int index) {
+    MapForegroundPart part = map->foregroundParts[index];
+    DrawTextureRec(map->foreground, part.source, part.position, WHITE);
+}
 
 void DrawClearingForeground(const Clearing *clearing, Vector2 feet) {
     if (!clearing->foreground.id) return;
+    if (clearing->foregroundPartCount) {
+        for (int i = 0; i < clearing->foregroundPartCount; i++)
+            if (feet.y < clearing->foregroundParts[i].depth) DrawMapForegroundPart(clearing, i);
+        return;
+    }
     if (clearing->cemetery) {
         const float sx = clearing->background.width/1276.0f;
         const float sy = clearing->background.height/720.0f;
@@ -649,18 +720,6 @@ void DrawClearingForeground(const Clearing *clearing, Vector2 feet) {
     unsigned count = clearing->village
         ? sizeof(villageOverhangs)/sizeof(villageOverhangs[0])
         : sizeof(clearingOverhangs)/sizeof(clearingOverhangs[0]);
-    if (clearing->chapel || clearing->invertedChapel) {
-        overhangs = chapelOverhangs;
-        count = sizeof(chapelOverhangs)/sizeof(chapelOverhangs[0]);
-        /* The altar and entrance arch use the normal chapel's silhouette. */
-        if (clearing->invertedChapel) count -= 2;
-    } else if (clearing->basement) {
-        overhangs = basementOverhangs;
-        count = sizeof(basementOverhangs)/sizeof(basementOverhangs[0]);
-    } else if (clearing->boneland) {
-        overhangs = bonelandOverhangs;
-        count = sizeof(bonelandOverhangs)/sizeof(bonelandOverhangs[0]);
-    }
     for (unsigned i = 0; i < count; i++) {
         Rectangle part = overhangs[i];
         float depth = part.y + part.height;

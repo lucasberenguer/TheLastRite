@@ -3513,7 +3513,8 @@ void DrawBossMeleeWarning(const Enemy *boss, float windup, float range, float ar
              Fade(GOLD, .55f + .35f * readiness));
 }
 
-void DrawEnemies(const EnemyGroup *group, Vector2 player, bool foreground) {
+static void DrawEnemyDepth(const EnemyGroup *group, Vector2 player, bool foreground,
+                           float minDepth, float maxDepth, bool groundEffects, bool overlayEffects) {
     if (group->list[0].necromancerForm) {
         DrawNecromancer(group,player,foreground);
         return;
@@ -3531,7 +3532,7 @@ void DrawEnemies(const EnemyGroup *group, Vector2 player, bool foreground) {
         }
         return;
     }
-    if (!foreground) {
+    if (groundEffects) {
         DrawTemplarWarnings(group);
         if (group->boneland) {
             DrawBoneLordWarning(group, &group->list[0]);
@@ -3544,7 +3545,7 @@ void DrawEnemies(const EnemyGroup *group, Vector2 player, bool foreground) {
             }
         }
     }
-    if (!foreground) for (int i=0; i<ENEMY_ROOT_COUNT; i++) {
+    if (groundEffects) for (int i=0; i<ENEMY_ROOT_COUNT; i++) {
         const EnemyRoot *root = &group->rootAttacks[i];
         if (!root->active) continue;
         const GuardianHazard *hazard = &guardianHazards[root->attack];
@@ -3565,6 +3566,7 @@ void DrawEnemies(const EnemyGroup *group, Vector2 player, bool foreground) {
     for (int i=0; i<ENEMY_COUNT; i++) {
         const Enemy *enemy = &group->list[i];
         if ((enemy->position.y >= player.y) != foreground) continue;
+        if (enemy->position.y < minDepth || enemy->position.y >= maxDepth) continue;
         if (enemy->state == ENEMY_GONE && enemy->pickupAvailable) {
             DrawHealthPickup(enemy->position);
         }
@@ -3659,11 +3661,33 @@ void DrawEnemies(const EnemyGroup *group, Vector2 player, bool foreground) {
         if (enemy->health < enemy->maxHealth)
             DrawEnemyHealthBar(enemy, (int)enemy->position.y - (enemy->type == ENEMY_SPECIAL ? 106 : 85));
     }
-    if (foreground) {
+    if (overlayEffects) {
         DrawRangedProjectiles(group);
         DrawSealMarkers(group);
         DrawTemplarBlood(group);
     }
+}
+
+void DrawEnemies(const EnemyGroup *group, Vector2 player, bool foreground) {
+    DrawEnemyDepth(group, player, foreground, -INFINITY, INFINITY, !foreground, foreground);
+}
+
+void DrawMapEnemies(const Clearing *map, const EnemyGroup *group, Vector2 player, bool foreground) {
+    if (!map->boneland || !group->boneland) {
+        DrawEnemies(group, player, foreground);
+        return;
+    }
+    float minDepth = -INFINITY;
+    bool groundEffects = !foreground;
+    for (int i = 0; i < map->foregroundPartCount; i++) {
+        float depth = map->foregroundParts[i].depth;
+        if ((depth > player.y) != foreground) continue;
+        DrawEnemyDepth(group, player, foreground, minDepth, depth, groundEffects, false);
+        DrawMapForegroundPart(map, i);
+        groundEffects = false;
+        minDepth = depth;
+    }
+    DrawEnemyDepth(group, player, foreground, minDepth, INFINITY, groundEffects, foreground);
 }
 
 void DrawEnemyDebug(const EnemyGroup *group) {

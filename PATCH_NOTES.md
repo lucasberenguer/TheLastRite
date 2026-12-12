@@ -2,6 +2,11 @@
 
 > Referência consolidada a partir do código-fonte atual (`src/run_progress.h`, `src/game.c`, `src/gun.h`, `src/bible.h`, `src/encounter.c`, `src/enemy.h`, `src/enemy.c`, `src/cemetery_enemy.c`, `src/village_enemy.c` e `src/necromancer.c`).
 
+## Renderização dos mapas
+
+- Capela do Anjo, Porão e Capela Invertida usam fundos em RGBA e recortes de primeiro plano compactos para preservar a cor e a transparência de pilares, arcos e outros elementos.
+- Na Terra dos Ossos, pilares e pedras encobrem cada monstro de acordo com a posição dos pés dele. A posição do jogador define a ordem da própria sobreposição.
+
 ---
 
 ## 1. Atributos Base do Protagonista

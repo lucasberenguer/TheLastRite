@@ -1600,7 +1600,7 @@ int main(void) {
                 CaptureWorldGround(&scene);
                 if (currentWeapon == WEAPON_BIBLE) DrawBiblePools(&bible);
                 BeginAtmosphereActors(&clearing);
-                DrawEnemies(&enemies, player, false);
+                DrawMapEnemies(&clearing, &enemies, player, false);
                 EndAtmosphereActors();
                 if (encounter.phase==ENCOUNTER_VILLAGE_LETTER_READY) {
                     Vector2 letter=enemies.list[0].position;
@@ -1638,10 +1638,10 @@ int main(void) {
                 if (currentWeapon == WEAPON_BIBLE) DrawBible(&bible, player, true);
                 if (currentWeapon == WEAPON_GUN) DrawGun(&gun);
                 BeginAtmosphereActors(&clearing);
-                DrawEnemies(&enemies, player, true);
+                DrawMapEnemies(&clearing, &enemies, player, true);
                 EndAtmosphereActors();
                 DrawEnemyProjectiles(&enemies);
-                DrawClearingForeground(&clearing, player);
+                if (!clearing.boneland || !enemies.boneland) DrawClearingForeground(&clearing, player);
                 DrawAtmosphereAbove(&clearing);
                 DrawAtmosphereGuides(&clearing);
                 if (showCollisionGuide) {

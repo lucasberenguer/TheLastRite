@@ -139,9 +139,9 @@ static void Capture(const char *name, Encounter *encounter, EnemyGroup *enemies,
     DrawClearing(clearing);
     if (ClearingAltarOpen(encounter, clearing)) DrawClearingAltarGlow(clearing, 0.5f);
     if (strstr(name,"collision")) DrawClearingCollisionGuide(clearing);
-    DrawEnemies(enemies,player,false);
+    DrawMapEnemies(clearing,enemies,player,false);
     DrawCircleV(player,15,SKYBLUE);
-    DrawEnemies(enemies,player,true);
+    DrawMapEnemies(clearing,enemies,player,true);
     DrawEnemyProjectiles(enemies);
     EndMode2D();
     if (!strstr(name,"collision") && !strstr(name,"directions") && !strstr(name,"attack_poses")) DrawEncounter(encounter,enemies);
@@ -835,6 +835,17 @@ static void CheckDevTools(Encounter *e, EnemyGroup *enemies, Clearing *map) {
         };
     }
     Capture("audit/boneland_attack_poses.png", e, enemies, map, player);
+    Enemy savedEnemies[ENEMY_COUNT];
+    memcpy(savedEnemies, enemies->list, sizeof(savedEnemies));
+    for (int i=0; i<ENEMY_COUNT; i++) enemies->list[i]=(Enemy){.state=ENEMY_GONE};
+    MapForegroundPart pillar = map->foregroundParts[0];
+    Vector2 pillarCenter = {pillar.position.x + pillar.source.width*.5f, pillar.depth};
+    enemies->list[0]=(Enemy){.type=ENEMY_COMMON_MELEE,.state=ENEMY_IDLE,.facing=2,
+        .position={pillarCenter.x,pillarCenter.y-12},.health=100,.maxHealth=100};
+    Capture("audit/boneland_pillar_behind.png",e,enemies,map,(Vector2){pillarCenter.x-160,pillarCenter.y+50});
+    enemies->list[0].position.y = pillarCenter.y+12;
+    Capture("audit/boneland_pillar_in_front.png",e,enemies,map,(Vector2){pillarCenter.x-160,pillarCenter.y-50});
+    memcpy(enemies->list, savedEnemies, sizeof(savedEnemies));
     assert(StartDevEncounter(&tools, DEV_BOSS_ONE, e, enemies, map, &player, &health));
     assert(e->presentation.areaEntry && e->presentation.wave == 3 && e->presentation.waveTotal == 3);
     for (int i = 0; i < BONE_SHEET_COUNT; i++) assert(enemies->boneLordSheets[i].id);
