@@ -1316,10 +1316,16 @@ int main(void) {
     enemies.list[0].coveiroBuried=false;
     Capture("audit/cemetery_attack_poses_buried_dash.png",&encounter,&enemies,&clearing,(Vector2){920,520});
     for(int i=0;i<ENEMY_COUNT;i++) enemies.list[i]=(Enemy){.state=ENEMY_GONE};
+    enemies.list[0]=(Enemy){.position={580,520},.type=ENEMY_BOSS,.state=ENEMY_ATTACK,
+        .bossAttack=COVEIRO_ROOTS,.facing=3,.stateTime=.50f,.attackDirection={1,0},
+        .attackTarget={860,520},.health=1900,.maxHealth=2250};
+    Capture("audit/cemetery_roots_warning.png",&encounter,&enemies,&clearing,(Vector2){860,520});
+    enemies.list[0].stateTime=COVEIRO_ROOT_WINDUP;
+    Capture("audit/cemetery_roots_impact.png",&encounter,&enemies,&clearing,(Vector2){860,520});
     for(int face=0;face<4;face++) for(int beat=0;beat<4;beat++) {
         enemies.list[face*4+beat]=(Enemy){.position={380+beat*270,250+face*155},
             .type=ENEMY_BOSS,.state=ENEMY_ATTACK,.guardianMelee=true,.facing=face,
-            .stateTime=(float[]){.10f,.28f,.40f,.65f}[beat],.health=2600,.maxHealth=2600};
+            .stateTime=(float[]){.10f,.58f,.65f,.95f}[beat],.health=2600,.maxHealth=2600};
     }
     Capture("audit/cemetery_melee_poses_v4.png",&encounter,&enemies,&clearing,(Vector2){30,30});
     ClearEnemyAttacks(&enemies);

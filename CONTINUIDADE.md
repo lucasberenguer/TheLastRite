@@ -1,5 +1,13 @@
 # Jogo PIF — continuidade entre computadores e chats
 
+## Tempo de reação e leitura dos ataques do Coveiro (11/12/2026)
+
+- **Implementado:** a pazada tem 0,60 s de preparo nas duas fases e dura 1,02 s. O setor laranja aparece durante todo o preparo. As recargas continuam em 2,00 s e 1,65 s a partir do início do golpe.
+- **Implementado:** as Raízes centrais têm 0,85 s de preparo e 0,40 s de dano ativo. As laterais da fase 2 têm aviso próprio de 0,85 s. O contorno do chão segue a área de dano, e o sprite maior começa a emergir antes do impacto e já está erguido quando o dano começa.
+- **Implementado:** cada impacto da investida normal, dupla ou da Pá Cravada causa 43 PV com poder 1×, antes 53 PV. O dano continua escalando com o poder do chefe.
+- **Validação:** build Release em `out/review/balanceamento/JogoPiF.exe`. Passaram `enemy_audit` e `clearing_encounter`. Capturas do aviso e do impacto conferidas em `out/review/balanceamento/audit/cemetery_roots_warning.png` e `out/review/balanceamento/audit/cemetery_roots_impact.png`.
+- **Pendente:** conferir a legibilidade e o tempo de reação em partida.
+
 ## Invulnerabilidade após o dash (11/12/2026)
 
 - **Implementado:** o jogador fica protegido de ataques durante o dash e por mais 0,15 s a partir do fim do movimento, inclusive quando um obstáculo encerra o dash antes dos 0,36 s. Um dash completo dá até 0,51 s de proteção.

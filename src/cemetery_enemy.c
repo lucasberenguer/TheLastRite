@@ -6,27 +6,30 @@
 #include <math.h>
 
 #define COVEIRO_WINDUP .62f
-#define COVEIRO_ROOT_END 1.02f
+#define COVEIRO_ROOT_DELAY (COVEIRO_ROOT_WINDUP - COVEIRO_WINDUP)
+#define COVEIRO_ROOT_END (COVEIRO_ROOT_WINDUP + .40f)
+#define COVEIRO_ROOT_RADIUS 95.0f
+#define COVEIRO_PHASE_TWO_ROOT_RADIUS 115.0f
 #define COVEIRO_CHARGE_FIRST_END .94f
 #define COVEIRO_CHARGE_SECOND_START 1.27f
 #define COVEIRO_CHARGE_SECOND_END 1.59f
 #define COVEIRO_CHARGE_FIRST_PHASE_END 1.17f
 #define COVEIRO_ATTACK_END 1.47f
 #define COVEIRO_DOUBLE_CHARGE_END 1.82f
-#define COVEIRO_ROOT_LINK_TIME 1.08f
+#define COVEIRO_ROOT_LINK_TIME (1.08f + COVEIRO_ROOT_DELAY)
 #define COVEIRO_SHOVEL_LINK_TIME 1.16f
 #define COVEIRO_COMBO_MIN_CHARGE_DISTANCE 135.0f
 #define COVEIRO_COMBO_MAX_DISTANCE 420.0f
 #define COVEIRO_ROOT_DAMAGE (GUARDIAN_ROOT_DAMAGE * 1.15f * COVEIRO_DAMAGE_BOOST)
 #define COVEIRO_SHOVEL_DAMAGE (GUARDIAN_WAVE_DAMAGE * 1.15f * COVEIRO_DAMAGE_BOOST)
-#define COVEIRO_CHARGE_DAMAGE (GUARDIAN_CURSE_DAMAGE * 1.15f * COVEIRO_DAMAGE_BOOST)
+#define COVEIRO_CHARGE_DAMAGE 43
 #define COVEIRO_MELEE_RANGE 122.0f
 #define COVEIRO_MELEE_DAMAGE (GUARDIAN_MELEE_DAMAGE * 1.15f * COVEIRO_DAMAGE_BOOST)
 #define COVEIRO_MELEE_ARC_DOT .42f
 #define COVEIRO_MELEE_COOLDOWN 2.00f
 #define COVEIRO_MELEE_PHASE_TWO_COOLDOWN 1.65f
-#define COVEIRO_MELEE_WINDUP .30f
-#define COVEIRO_MELEE_DURATION .72f
+#define COVEIRO_MELEE_WINDUP .60f
+#define COVEIRO_MELEE_DURATION (COVEIRO_MELEE_WINDUP + .42f)
 #define COVEIRO_MOVEMENT_SCALE .92f
 #define COVEIRO_CHARGE_SPEED (560.0f * COVEIRO_MOVEMENT_SCALE)
 #define COVEIRO_ENRAGED_CHARGE_SPEED (680.0f * COVEIRO_MOVEMENT_SCALE)
@@ -178,7 +181,8 @@ static void StartCoveiroSkill(const Clearing *map, Enemy *boss, int skill, Vecto
     Vector2 offset = Vector2Subtract(target,boss->position);
     GameSfx warning=skill==COVEIRO_SHOVEL ? SFX_RANGED_WARN :
         skill==COVEIRO_ROOTS ? SFX_AREA_WARN : SFX_CHARGE_WARN;
-    EmitSfxTimed(warning,boss->position,skill==COVEIRO_BURIED_CHARGE ? COVEIRO_MARK_THROW : COVEIRO_WINDUP);
+    float windup = skill == COVEIRO_ROOTS ? COVEIRO_ROOT_WINDUP : COVEIRO_WINDUP;
+    EmitSfxTimed(warning,boss->position,skill==COVEIRO_BURIED_CHARGE ? COVEIRO_MARK_THROW : windup);
     boss->bossAttack = skill;
     boss->state = ENEMY_ATTACK;
     boss->stateTime = 0;
@@ -261,6 +265,8 @@ void CemeteryUpdateBoss(EnemyGroup *group, const Clearing *map, Enemy *boss, Vec
     boss->coveiroBuriedChargeCooldown = fmaxf(0,boss->coveiroBuriedChargeCooldown-dt);
     if (boss->state == ENEMY_ATTACK) {
         float t = boss->stateTime;
+        bool roots = boss->bossAttack == COVEIRO_ROOTS;
+        float windup = roots ? COVEIRO_ROOT_WINDUP : COVEIRO_WINDUP;
         if (!boss->guardianMelee && boss->bossAttack == COVEIRO_BURIED_CHARGE) {
             UpdateCoveiroBuriedCharge(group,map,boss,player,velocity,dt,dodging,health);
             return;
@@ -286,14 +292,14 @@ void CemeteryUpdateBoss(EnemyGroup *group, const Clearing *map, Enemy *boss, Vec
             }
             return;
         }
-        if (t>=COVEIRO_WINDUP && t-dt<COVEIRO_WINDUP) {
+        if (t>=windup && t-dt<windup) {
             if (boss->bossAttack==COVEIRO_ROOTS) EmitSfx(SFX_AREA,boss->attackTarget,1,.84f);
             else if (boss->bossAttack==COVEIRO_CHARGE) EmitSfx(SFX_CHARGE,boss->position,1,.85f);
         }
         if (phaseTwo && boss->bossAttack==COVEIRO_CHARGE &&
             t>=COVEIRO_CHARGE_SECOND_START && t-dt<COVEIRO_CHARGE_SECOND_START)
             EmitSfx(SFX_CHARGE,boss->position,1,1);
-        if (t >= COVEIRO_WINDUP && !boss->attackConnected) {
+        if (t >= windup && !boss->attackConnected) {
             if (boss->bossAttack == COVEIRO_SHOVEL) {
                 boss->attackConnected = true;
                 ThrowShovel(group,boss,0);
@@ -303,11 +309,12 @@ void CemeteryUpdateBoss(EnemyGroup *group, const Clearing *map, Enemy *boss, Vec
                     MarkShovelFlanks(group, map, boss);
                 }
             } else if (boss->bossAttack == COVEIRO_ROOTS && t < COVEIRO_ROOT_END &&
-                       Vector2Distance(player, boss->attackTarget) < (phaseTwo ? 115 : 95)) {
+                       Vector2Distance(player, boss->attackTarget) <
+                           (phaseTwo ? COVEIRO_PHASE_TWO_ROOT_RADIUS : COVEIRO_ROOT_RADIUS)) {
                 boss->attackConnected = HitPlayer(group, dodging, health, (int)roundf(COVEIRO_ROOT_DAMAGE * boss->power), boss->attackTarget);
             }
         }
-        if (boss->bossAttack==COVEIRO_ROOTS && phaseTwo && t>=COVEIRO_WINDUP && boss->attackBurst==0) {
+        if (roots && phaseTwo && t>=windup && boss->attackBurst==0) {
             boss->attackBurst=1;
             Vector2 side=Vector2Scale(Vector2Rotate(boss->attackDirection,PI/2),120);
             for(int n=-1;n<=1;n+=2) {
@@ -337,7 +344,7 @@ void CemeteryUpdateBoss(EnemyGroup *group, const Clearing *map, Enemy *boss, Vec
                 boss->attackConnected = HitPlayer(group, dodging, health, (int)roundf(COVEIRO_CHARGE_DAMAGE * boss->power), boss->position);
         }
         /* Follow-through has real movement, while the initial targeting stays locked. */
-        if(boss->bossAttack!=COVEIRO_CHARGE && t>=COVEIRO_WINDUP && t<COVEIRO_WINDUP+.22f)
+        if(boss->bossAttack!=COVEIRO_CHARGE && t>=windup && t<windup+.22f)
             MoveEnemy(map,boss,Vector2Scale(boss->attackDirection,110*COVEIRO_MOVEMENT_SCALE*dt));
         bool linkCharge = boss->coveiroCombo == COVEIRO_COMBO_TO_CHARGE && t >= COVEIRO_ROOT_LINK_TIME;
         bool linkRoots = boss->coveiroCombo == COVEIRO_COMBO_TO_ROOTS && t >= COVEIRO_SHOVEL_LINK_TIME;
@@ -352,7 +359,7 @@ void CemeteryUpdateBoss(EnemyGroup *group, const Clearing *map, Enemy *boss, Vec
             }
         }
         if (t >= (phaseTwo && boss->bossAttack==COVEIRO_CHARGE?
-                  COVEIRO_DOUBLE_CHARGE_END:COVEIRO_ATTACK_END)) {
+                  COVEIRO_DOUBLE_CHARGE_END:COVEIRO_ATTACK_END + (roots ? COVEIRO_ROOT_DELAY : 0))) {
             boss->state = ENEMY_IDLE;
             boss->stateTime = 0;
             if (boss->coveiroCombo == COVEIRO_COMBO_FINISHER) {
@@ -444,7 +451,7 @@ void CollectCoveiroLights(const EnemyGroup *group, SceneLights *scene) {
     Vector3 violet = {.63f,.36f,1.0f};
     if (boss->type == ENEMY_BOSS && boss->state == ENEMY_ATTACK && !boss->guardianMelee &&
         boss->bossAttack == COVEIRO_ROOTS) {
-        float elapsed = boss->stateTime - COVEIRO_WINDUP;
+        float elapsed = boss->stateTime - COVEIRO_ROOT_WINDUP;
         if (elapsed >= 0 && elapsed < .4f)
             AddSceneLight(scene,boss->attackTarget,170,.55f*(1-elapsed/.4f),violet);
     }
@@ -588,8 +595,9 @@ CemeteryPose CemeteryAnimationPose(const Enemy *enemy) {
             } else {
                 // A pá some da mão no mesmo instante em que o projétil nasce.
                 int release = enemy->bossAttack == COVEIRO_SHOVEL ? 5 : 4;
-                p.frame = t < COVEIRO_WINDUP ? (int)Clamp(t / COVEIRO_WINDUP * release, 0, release - 1)
-                    : release + (int)Clamp((t - COVEIRO_WINDUP) / .85f * (8 - release), 0, 7 - release);
+                float windup = enemy->bossAttack == COVEIRO_ROOTS ? COVEIRO_ROOT_WINDUP : COVEIRO_WINDUP;
+                p.frame = t < windup ? (int)Clamp(t / windup * release, 0, release - 1)
+                    : release + (int)Clamp((t - windup) / .85f * (8 - release), 0, 7 - release);
             }
         }
         return p;
@@ -662,8 +670,9 @@ static int CoveiroMotionSample(const Enemy *enemy) {
             } else position = 0;
         } else {
             int release = enemy->bossAttack == COVEIRO_SHOVEL ? 5 : 4;
-            position = t < COVEIRO_WINDUP ? t / COVEIRO_WINDUP * release :
-                release + (t - COVEIRO_WINDUP) / .85f * (8 - release);
+            float windup = enemy->bossAttack == COVEIRO_ROOTS ? COVEIRO_ROOT_WINDUP : COVEIRO_WINDUP;
+            position = t < windup ? t / windup * release :
+                release + (t - windup) / .85f * (8 - release);
         }
     }
     float fraction = position - floorf(position);
@@ -783,8 +792,6 @@ void CemeteryDrawEnemies(const EnemyGroup *group, Vector2 player, bool foregroun
                     DrawLineEx(enemy->position,Vector2Add(enemy->position,Vector2Scale(direction,180)),3,warning);
                 }
             }
-            if (enemy->bossAttack == COVEIRO_ROOTS && enemy->stateTime < COVEIRO_ROOT_END)
-                DrawCircleLines((int)enemy->attackTarget.x, (int)enemy->attackTarget.y, phaseTwo ? 115 : 95, warning);
             if (enemy->bossAttack == COVEIRO_CHARGE && (enemy->stateTime < COVEIRO_WINDUP ||
                 (phaseTwo && enemy->stateTime>=COVEIRO_CHARGE_FIRST_END &&
                  enemy->stateTime<COVEIRO_CHARGE_SECOND_START)))
@@ -800,6 +807,42 @@ static void DrawEffect(Texture2D tex, Vector2 position, int frame, int columns, 
     DrawTexturePro(tex, (Rectangle){(frame%columns)*w,(frame/columns)*h,w,h},
         (Rectangle){position.x-size/2,position.y-size*.75f,size,size*.75f},
         (Vector2){0}, 0, WHITE);
+}
+
+static void DrawCoveiroRoots(Texture2D sprite, Vector2 position, float radius, float elapsed,
+                             float damageDuration) {
+    const float riseTime = .25f;
+    const Color violet = {161, 62, 227, 255};
+    const Color edge = {250, 181, 255, 255};
+    if (elapsed < damageDuration) {
+        float rise = Clamp(1 + elapsed / riseTime, 0, 1);
+        DrawCircleV(position, radius, Fade(violet, .18f + .16f * rise));
+        DrawRing(position, radius - 6, radius, 0, 360, 48, Fade(violet, .90f));
+        DrawRing(position, radius - 2, radius, 0, 360, 48, Fade(edge, .75f + .25f * rise));
+    }
+    if (elapsed < -riseTime || elapsed >= damageDuration + .10f) return;
+
+    // Mostra as raízes erguidas já no primeiro instante de dano.
+    int frame = elapsed < 0 ? (int)(7 * (1 + elapsed / riseTime)) :
+        7 + (int)(8 * Clamp((elapsed - .12f) / (damageDuration - .02f), 0, 1));
+    if (elapsed >= 0 && elapsed < .20f) {
+        float flash = 1 - elapsed / .20f;
+        DrawCircleV(position, radius * .55f, Fade(edge, .35f * flash));
+        DrawRing(position, radius * .60f, radius * .72f, 0, 360, 36, Fade(edge, .60f * flash));
+    }
+    // A base desenhada varia entre as células do atlas.
+    static const float ground[] = {
+        .935f, .838f, .844f, .798f, .807f, .793f, .844f, .810f,
+        .747f, .812f, .827f, .827f, .935f, .955f, .849f, .949f,
+    };
+    float cellWidth = sprite.width / 8.0f;
+    float cellHeight = sprite.height / 2.0f;
+    float width = radius * 3.2f;
+    float height = width * .75f;
+    DrawTexturePro(sprite,
+                   (Rectangle){(frame % 8) * cellWidth, (frame / 8) * cellHeight, cellWidth, cellHeight},
+                   (Rectangle){position.x, position.y, width, height},
+                   (Vector2){width * .5f, height * ground[frame]}, 0, WHITE);
 }
 
 static void DrawCoveiroBuriedCharge(const EnemyGroup *group, const Enemy *boss) {
@@ -839,16 +882,20 @@ void DrawEnemyProjectiles(const EnemyGroup *group) {
     for(int i=0;i<ENEMY_ROOT_COUNT;i++) {
         const EnemyRoot *root=&group->rootAttacks[i];
         if(!root->active) continue;
-        if(root->age<.8f) DrawCircleLines((int)root->position.x,(int)root->position.y,62,GREEN);
-        else DrawEffect(group->effects[0],root->position,(int)fminf((root->age-.8f)*20,15),8,124);
+        DrawCoveiroRoots(group->effects[0], root->position, GUARDIAN_ROOT_RADIUS,
+                         root->age - COVEIRO_ROOT_WINDUP, .50f);
     }
-    if (boss->type == ENEMY_BOSS && boss->state == ENEMY_ATTACK && !boss->guardianMelee && boss->stateTime >= COVEIRO_WINDUP) {
-        int frame = (int)fminf((boss->stateTime-COVEIRO_WINDUP)/1.2f*8, 7);
-        if (boss->bossAttack == COVEIRO_ROOTS)
-            DrawEffect(group->effects[0], boss->attackTarget, (int)Clamp((boss->stateTime-COVEIRO_WINDUP)/.85f*16,0,15), 8,
-                       boss->guardianPhase == GUARDIAN_PHASE_TWO ? 230 : 190);
-        if (boss->bossAttack == COVEIRO_CHARGE)
+    if (boss->type == ENEMY_BOSS && boss->state == ENEMY_ATTACK && !boss->guardianMelee) {
+        if (boss->bossAttack == COVEIRO_ROOTS) {
+            float radius = boss->guardianPhase == GUARDIAN_PHASE_TWO ?
+                COVEIRO_PHASE_TWO_ROOT_RADIUS : COVEIRO_ROOT_RADIUS;
+            DrawCoveiroRoots(group->effects[0], boss->attackTarget, radius,
+                             boss->stateTime - COVEIRO_ROOT_WINDUP, COVEIRO_ROOT_END - COVEIRO_ROOT_WINDUP);
+        }
+        if (boss->bossAttack == COVEIRO_CHARGE && boss->stateTime >= COVEIRO_WINDUP) {
+            int frame = (int)fminf((boss->stateTime-COVEIRO_WINDUP)/1.2f*8, 7);
             DrawEffect(group->effects[2], boss->position, frame, 4, 140);
+        }
     }
     for (int i = 0; i < CEMETERY_PROJECTILE_COUNT; i++) {
         const CemeteryProjectile *shot = &group->cemeteryProjectiles[i];

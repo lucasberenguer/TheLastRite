@@ -213,10 +213,10 @@ Todo o cálculo é aditivo, acumulativo e sem teto. O dano final aplicado em cad
 
 | Ataque | Dano Efetivo (base `power=1`) | Aviso / Impacto | Velocidade / Alcance | Observações |
 | --- | --- | --- | --- | --- |
-| Pazada corpo a corpo | `33` (`26 * 1.265`) | `0.30 s` (duração `0.72 s`) | `122 px` | Setor laranja com borda dourada, ajustado à direção e à abertura da pazada. Recarga de `2.00 s` (F1) / `1.65 s` (F2) a partir do início do golpe |
-| Raízes | `38` (`30 * 1.265`) | `0.62 s` (fim `1.02 s`) | Área marcada | F2 adiciona raízes laterais |
+| Pazada corpo a corpo | `33` (`26 * 1.265`) | `0.60 s` (duração `1.02 s`) | `122 px` | Setor laranja com borda dourada, ajustado à direção e à abertura da pazada. Recarga de `2.00 s` (F1) / `1.65 s` (F2) a partir do início do golpe |
+| Raízes | `38` (`30 * 1.265`) | `0.85 s` (dano central até `1.25 s`) | Raio central de `95 px` (F1) / `115 px` (F2) | A área tem contorno violeta claro e as raízes emergem antes do impacto. F2 adiciona raízes laterais com `0.85 s` de aviso próprio |
 | Arremesso da Pá | `46` (`36 * 1.265`) | `0.62 s` | Ida `620` / `740 px/s`; volta `660` / `760 px/s`; raio `43 px` | F2 lança 3 pás; 1 acerto na ida e 1 na volta |
-| Investida | `53` (`42 * 1.265`) | `0.62 s` | `515.2 px/s` (F1) / `625.6 px/s` (F2) | F2 faz investida dupla (2º aviso de `0.33 s`) |
+| Investida | `43` por impacto | `0.62 s` | `515.2 px/s` (F1) / `625.6 px/s` (F2) | F2 faz investida dupla (2º aviso de `0.33 s`). A investida da Pá Cravada também causa `43` por impacto |
 
 ### 6.3 Rasga-Ossos / Cérbero dos Ossos (`map = 6`)
 - **Vida Base**: `2.800` PV.

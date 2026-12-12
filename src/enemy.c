@@ -42,7 +42,6 @@
 #define GUARDIAN_ROOT_ECHO_TIME .95f
 #define GUARDIAN_CURSE_ECHO_TIME .62f
 #define GUARDIAN_ROOT_WARNING 0.8f
-#define GUARDIAN_ROOT_RADIUS 74.0f
 #define GUARDIAN_WAVE_WARNING .65f
 #define GUARDIAN_WAVE_RADIUS 60.0f
 #define GUARDIAN_WAVE_FPS 12.0f
@@ -1297,7 +1296,7 @@ void CollectEnemyLights(const EnemyGroup *group, SceneLights *scene) {
     for (int i = 0; i < ENEMY_ROOT_COUNT && scene->count < SCENE_LIGHT_LIMIT; i++) {
         const EnemyRoot *root = &group->rootAttacks[i];
         if (!root->active) continue;
-        float impact = group->cemetery ? .8f : guardianHazards[root->attack].hitStart;
+        float impact = group->cemetery ? COVEIRO_ROOT_WINDUP : guardianHazards[root->attack].hitStart;
         float age = root->age - impact;
         if (age >= 0 && age < .35f)
             AddSceneLight(scene,root->position,145,.44f*(1-age/.35f),
@@ -2312,9 +2311,12 @@ void UpdateEnemies(EnemyGroup *group, const Clearing *clearing,
         if (!root->active) continue;
         root->age += dt;
         const GuardianHazard *hazard = &guardianHazards[root->attack];
-        if (root->age >= hazard->hitStart && root->age-dt < hazard->hitStart)
+        float age = root->age;
+        if (group->cemetery && root->attack == GUARDIAN_ROOTS)
+            age -= COVEIRO_ROOT_WINDUP - GUARDIAN_ROOT_WARNING;
+        if (age >= hazard->hitStart && age-dt < hazard->hitStart)
             EmitSfx(SFX_AREA,root->position,1,.87f+.13f*root->attack);
-        if (root->age >= hazard->hitStart && root->age < hazard->hitEnd && !root->hit && !playerDodging &&
+        if (age >= hazard->hitStart && age < hazard->hitEnd && !root->hit && !playerDodging &&
             group->playerHitCooldown <= 0 && *playerHealth > 0 &&
             Vector2Distance(player, root->position) < hazard->radius) {
             float damage = hazard->damage * group->list[0].power;
@@ -2323,7 +2325,7 @@ void UpdateEnemies(EnemyGroup *group, const Clearing *clearing,
             group->playerHitCooldown = .65f;
             root->hit = true;
         }
-        if (root->age >= hazard->duration) root->active = false;
+        if (age >= hazard->duration) root->active = false;
     }
     for (int i = 0; i < ENEMY_PROJECTILE_COUNT; i++) {
         EnemyProjectile *shot = &group->projectiles[i];

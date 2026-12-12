@@ -92,7 +92,7 @@ static void CheckCoveiroChoices(void) {
             map.obstacles[0] = (Rectangle){650,620,60,100};
             map.obstacleCount = 1;
         }
-        boss->stateTime = 1.19f;
+        boss->stateTime = shovelCombo ? 1.19f : 1.34f;
         CemeteryUpdateBoss(&group, &map, boss, moved, .01f, false, &health);
         if (scenario == 2) {
             assert(boss->bossAttack == COVEIRO_ROOTS && boss->stateTime > 1);
@@ -101,12 +101,23 @@ static void CheckCoveiroChoices(void) {
             assert(boss->bossAttack == (shovelCombo ? COVEIRO_ROOTS : COVEIRO_CHARGE));
             assert(boss->stateTime == 0 && boss->attackTarget.y == moved.y);
         }
-        boss->stateTime = 1.5f;
+        boss->stateTime = 1.75f;
         CemeteryUpdateBoss(&group, &map, boss, moved, .01f, false, &health);
         assert(boss->state == ENEMY_IDLE && boss->coveiroCombo == COVEIRO_COMBO_RECOVERY);
         CemeteryUpdateBoss(&group, &map, boss, boss->position, .01f, false, &health);
         assert(boss->state == ENEMY_IDLE);
     }
+
+    memset(&group, 0, sizeof(group));
+    *boss = (Enemy){.type=ENEMY_BOSS, .state=ENEMY_ATTACK, .position={580,600},
+        .health=100, .maxHealth=100, .power=1, .bossAttack=COVEIRO_ROOTS,
+        .stateTime=.84f, .attackTarget=player};
+    health = 100;
+    CemeteryUpdateBoss(&group, &map, boss, player, .01f, false, &health);
+    assert(health == 100 && !boss->attackConnected && CemeteryAnimationPose(boss).frame == 3);
+    boss->stateTime = .85f;
+    CemeteryUpdateBoss(&group, &map, boss, player, .01f, false, &health);
+    assert(health == 62 && boss->attackConnected && CemeteryAnimationPose(boss).frame == 4);
 }
 
 static void CheckCoveiroShovelReturn(void) {
@@ -181,8 +192,7 @@ static void CheckCoveiroBuriedCharge(void) {
         assert(health==100 && Vector2Distance(boss->position,landing)<.01f);
         assert(Vector2Distance(boss->attackDirection,direction)<.01f);
         for (int i=0; i<31; i++) UpdateEnemies(&group,&map,player,.02f,false,&health,100);
-        int damage=(int)roundf(GUARDIAN_CURSE_DAMAGE*1.15f*COVEIRO_DAMAGE_BOOST);
-        assert(health==(scenario==0 ? 100-damage : 100));
+        assert(health==(scenario==0 ? 57 : 100));
         assert(boss->state==ENEMY_IDLE && boss->attackCooldown>.5f);
         if (scenario==3) assert(boss->position.x<map.obstacles[0].x);
         else assert(boss->position.x>landing.x+200);
@@ -1001,7 +1011,7 @@ int main(void) {
     float attackTime=group.list[0].stateTime;
     DamageEnemy(&group.list[0],25);
     assert(group.list[0].state==ENEMY_ATTACK && group.list[0].stateTime==attackTime);
-    group.list[0].stateTime=.59f;
+    group.list[0].stateTime=.82f;
     UpdateEnemies(&group,&map,target,.02f,true,&health,100);
     assert(health==100 && !group.list[0].attackConnected); /* Warning still active. */
     UpdateEnemies(&group,&map,target,.02f,false,&health,100);
@@ -1037,7 +1047,7 @@ int main(void) {
     assert(coveiro->state==ENEMY_ATTACK && coveiro->guardianMelee && coveiro->facing==3);
     assert(fabsf(coveiro->guardianMeleeCooldown - 1.65f) < .01f);
     assert(CemeteryAnimationPose(coveiro).atlas==CEM_BOSS_MELEE && CemeteryAnimationPose(coveiro).frame==0);
-    UpdateEnemies(&group,&map,target,.28f,false,&health,100);
+    UpdateEnemies(&group,&map,target,.58f,false,&health,100);
     assert(health==100 && !coveiro->attackConnected);
     UpdateEnemies(&group,&map,target,.03f,false,&health,100);
     assert(health==67 && coveiro->attackConnected && CemeteryAnimationPose(coveiro).frame==4);
