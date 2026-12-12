@@ -197,6 +197,7 @@ void UpdateEnemies(EnemyGroup *group, const Clearing *clearing,
                    int *playerHealth, int playerMaxHealth);
 void DrawEnemies(const EnemyGroup *group, Vector2 player, bool foreground);
 void DrawMapEnemies(const Clearing *map, const EnemyGroup *group, Vector2 player, bool foreground);
+void DrawBonelandLayers(const Clearing *map, const EnemyGroup *group, float backY, float frontY);
 void DrawBossMeleeWarning(const Enemy *boss, float windup, float range, float arcDot);
 void DrawHumanBoss(const EnemyGroup *group, const Enemy *enemy, bool foreground);
 void DrawHealthPickup(Vector2 position);

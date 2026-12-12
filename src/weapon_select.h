@@ -7,6 +7,8 @@ typedef struct WeaponSelect {
     Texture2D frame;
     Texture2D cards[WEAPON_COUNT];
     int selected;
+    int coopPlayer;
+    bool coopDesktop;
 } WeaponSelect;
 bool InitWeaponSelect(WeaponSelect *screen);
 void UnloadWeaponSelect(WeaponSelect *screen);

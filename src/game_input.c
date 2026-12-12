@@ -119,14 +119,40 @@ static int gamepad = -1;
 static int stickHorizontal, stickVertical;
 static Vector2 lastLeft, lastRight;
 static bool navigate[4];
+static int selectedDevice = INPUT_AUTO;
+
+void SelectInputDevice(int device) { selectedDevice = device; }
+
+bool InputDeviceAvailable(int device) {
+    if (device == INPUT_DESKTOP) return true;
+    if (device == INPUT_ARCADE) return arcadeDevice >= 0;
+    if (device < 0 || device >= INPUT_ARCADE || device == arcadeDevice ||
+        !IsGamepadAvailable(device)) return false;
+#ifdef PIF_GLFW_ARCADE
+    if (glfwJoystickPresent(device) && !glfwJoystickIsGamepad(device)) return false;
+#endif
+    return true;
+}
+
+bool InputDeviceButton(int device, int button, bool held) {
+    if (!InputDeviceAvailable(device) || device == INPUT_DESKTOP) return false;
+    if (device == INPUT_ARCADE) {
+        for (int i = 0; i < ARCADE_ACTIONS; i++)
+            if (arcadeButtons[i] == button) return held ? arcadeDown[i] : arcadePressed[i];
+        return false;
+    }
+    return held ? IsGamepadButtonDown(device, button) : IsGamepadButtonPressed(device, button);
+}
 
 bool PadPressed(int button) {
+    if (selectedDevice != INPUT_AUTO) return InputDeviceButton(selectedDevice, button, false);
     for (int i = 0; i < ARCADE_ACTIONS; ++i)
         if (arcadePressed[i] && arcadeButtons[i] == button) return true;
     return gamepad >= 0 && IsGamepadButtonPressed(gamepad, button);
 }
 
 bool PadDown(int button) {
+    if (selectedDevice != INPUT_AUTO) return InputDeviceButton(selectedDevice, button, true);
     for (int i = 0; i < ARCADE_ACTIONS; ++i)
         if (arcadeDown[i] && arcadeButtons[i] == button) return true;
     return gamepad >= 0 && IsGamepadButtonDown(gamepad, button);
@@ -134,15 +160,17 @@ bool PadDown(int button) {
 
 bool PadButtonPressed(void) { return padButtonPressed; }
 
-Vector2 PadStick(int xAxis, int yAxis) {
-    if (gamepad < 0) return (Vector2){0};
+Vector2 InputDeviceStick(int device, int xAxis, int yAxis) {
+    if (device < 0 || device >= INPUT_ARCADE || !InputDeviceAvailable(device)) return (Vector2){0};
     const float deadzone = .22f;
-    Vector2 stick = {GetGamepadAxisMovement(gamepad, xAxis), GetGamepadAxisMovement(gamepad, yAxis)};
+    Vector2 stick = {GetGamepadAxisMovement(device, xAxis), GetGamepadAxisMovement(device, yAxis)};
     float magnitude = Vector2Length(stick);
     if (magnitude <= deadzone) return (Vector2){0};
     float strength = (fminf(magnitude, 1.0f) - deadzone) / (1.0f - deadzone);
     return Vector2Scale(stick, strength / magnitude);
 }
+
+Vector2 PadStick(int xAxis, int yAxis) { return InputDeviceStick(gamepad, xAxis, yAxis); }
 
 Vector2 PadMovement(void) {
     bool direction[4];
@@ -167,7 +195,7 @@ void UpdateGameInput(void) {
     if (arcadeDevice < 0) usingArcade = false;
     gamepad = -1;
     for (int id = 0; id < 4; ++id) {
-        if (id == arcadeDevice || !IsGamepadAvailable(id)) continue;
+        if (!InputDeviceAvailable(id) || (selectedDevice != INPUT_AUTO && id != selectedDevice)) continue;
 #ifdef PIF_GLFW_ARCADE
         if (glfwJoystickPresent(id) && !glfwJoystickIsGamepad(id)) continue;
 #endif
@@ -215,6 +243,11 @@ void UpdateGameInput(void) {
         usingGamepad = true;
     } else if (!usingArcade && (Vector2LengthSqr(mouse) >= 4.0f || GetMouseWheelMove() != 0.0f)) {
         usingGamepad = false;
+    }
+
+    if (selectedDevice != INPUT_AUTO) {
+        usingGamepad = gamepad >= 0;
+        usingArcade = selectedDevice == INPUT_ARCADE && arcadeDevice >= 0;
     }
 
     if (usingGamepad) {

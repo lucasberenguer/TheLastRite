@@ -101,6 +101,7 @@ bool UpdateEncounterGuide(Encounter *encounter, const Clearing *map,
                           const EnemyGroup *enemies, float dt);
 bool EncounterBossVisible(const Encounter *encounter, const EnemyGroup *enemies);
 float EncounterDamage(const Encounter *encounter);
+float EncounterWeaponDamage(const Encounter *encounter, int weapon, int level);
 bool RerollEncounterReward(Encounter *encounter, int slot);
 void UnloadEncounterRewardUi(void);
 typedef enum RitualGuideKind {

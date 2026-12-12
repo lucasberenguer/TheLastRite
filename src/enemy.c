@@ -1326,7 +1326,7 @@ static bool BoneLordHidden(const Enemy *boss) {
 void CollectActorShadows(const EnemyGroup *group, Vector2 player, float dodgeLift,
                          bool castPlayer, SceneLights *scene) {
     if (castPlayer)
-        AddSceneCaster(scene,player,24 + 5*dodgeLift,91,.65f - .31f*dodgeLift,SCENE_MAIN_ACTOR);
+        AddPlayerShadowCaster(scene,player,dodgeLift);
     for (int i = 0; i < ENEMY_COUNT; i++) {
         const Enemy *enemy = &group->list[i];
         if (enemy->state == ENEMY_GONE || enemy->state == ENEMY_QUEUED ||
@@ -3672,22 +3672,26 @@ void DrawEnemies(const EnemyGroup *group, Vector2 player, bool foreground) {
     DrawEnemyDepth(group, player, foreground, -INFINITY, INFINITY, !foreground, foreground);
 }
 
-void DrawMapEnemies(const Clearing *map, const EnemyGroup *group, Vector2 player, bool foreground) {
-    if (!map->boneland || !group->boneland) {
-        DrawEnemies(group, player, foreground);
-        return;
-    }
-    float minDepth = -INFINITY;
-    bool groundEffects = !foreground;
+void DrawBonelandLayers(const Clearing *map, const EnemyGroup *group, float backY, float frontY) {
+    const Vector2 belowAll = {0, -INFINITY};
+    float minDepth = backY;
+    bool groundEffects = backY == -INFINITY;
     for (int i = 0; i < map->foregroundPartCount; i++) {
         float depth = map->foregroundParts[i].depth;
-        if ((depth > player.y) != foreground) continue;
-        DrawEnemyDepth(group, player, foreground, minDepth, depth, groundEffects, false);
+        if (depth <= backY || depth > frontY) continue;
+        DrawEnemyDepth(group, belowAll, true, minDepth, depth, groundEffects, false);
         DrawMapForegroundPart(map, i);
         groundEffects = false;
         minDepth = depth;
     }
-    DrawEnemyDepth(group, player, foreground, minDepth, INFINITY, groundEffects, foreground);
+    DrawEnemyDepth(group, belowAll, true, minDepth, frontY, groundEffects, frontY == INFINITY);
+}
+
+void DrawMapEnemies(const Clearing *map, const EnemyGroup *group, Vector2 player, bool foreground) {
+    if (map->boneland && group->boneland)
+        DrawBonelandLayers(map, group, foreground ? player.y : -INFINITY, foreground ? INFINITY : player.y);
+    else
+        DrawEnemies(group, player, foreground);
 }
 
 void DrawEnemyDebug(const EnemyGroup *group) {

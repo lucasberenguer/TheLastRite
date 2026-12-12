@@ -598,6 +598,10 @@ bool UpdateEncounterGuide(Encounter *e, const Clearing *map, const EnemyGroup *e
 float EncounterDamage(const Encounter *e) {
     int weapon = e->progress.weapon;
     int level = (weapon >= 0 && weapon < 3) ? e->progress.weaponLevel[weapon] : 0;
+    return EncounterWeaponDamage(e,weapon,level);
+}
+
+float EncounterWeaponDamage(const Encounter *e, int weapon, int level) {
     float weaponBonus = 0.0f;
     if (weapon == 1 && level >= 1) weaponBonus = BIBLE_L1_DAMAGE_BONUS;
     else if (weapon == 0 && level >= 2) weaponBonus = GUN_L2_DAMAGE_BONUS;

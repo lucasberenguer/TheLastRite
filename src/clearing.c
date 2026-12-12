@@ -698,17 +698,19 @@ void DrawMapForegroundPart(const Clearing *map, int index) {
     DrawTextureRec(map->foreground, part.source, part.position, WHITE);
 }
 
-void DrawClearingForeground(const Clearing *clearing, Vector2 feet) {
+void DrawClearingForegroundBetween(const Clearing *clearing, float backY, float frontY) {
     if (!clearing->foreground.id) return;
     if (clearing->foregroundPartCount) {
-        for (int i = 0; i < clearing->foregroundPartCount; i++)
-            if (feet.y < clearing->foregroundParts[i].depth) DrawMapForegroundPart(clearing, i);
+        for (int i = 0; i < clearing->foregroundPartCount; i++) {
+            float depth = clearing->foregroundParts[i].depth;
+            if (backY < depth && depth <= frontY) DrawMapForegroundPart(clearing, i);
+        }
         return;
     }
     if (clearing->cemetery) {
         const float sx = clearing->background.width/1276.0f;
         const float sy = clearing->background.height/720.0f;
-        if (feet.y >= 516*sy) return;
+        if (516*sy <= backY || 516*sy > frontY) return;
         int x = (int)floorf((1058-2)*sx), y = (int)floorf(404*sy);
         Rectangle source = {x, y, ceilf((1176-2)*sx)-x, ceilf(516*sy)-y};
         DrawTextureRec(clearing->foreground, source, (Vector2){x,y}, WHITE);
@@ -723,11 +725,15 @@ void DrawClearingForeground(const Clearing *clearing, Vector2 feet) {
     for (unsigned i = 0; i < count; i++) {
         Rectangle part = overhangs[i];
         float depth = part.y + part.height;
-        if (feet.y >= depth*sy) continue;
+        if (depth*sy <= backY || depth*sy > frontY) continue;
         int x = (int)floorf(part.x*sx), y = (int)floorf(part.y*sy);
         Rectangle source = {x, y, ceilf((part.x+part.width)*sx)-x, ceilf(depth*sy)-y};
         DrawTextureRec(clearing->foreground, source, (Vector2){x,y}, WHITE);
     }
+}
+
+void DrawClearingForeground(const Clearing *clearing, Vector2 feet) {
+    DrawClearingForegroundBetween(clearing, feet.y, INFINITY);
 }
 
 void DrawClearingCollisionGuide(const Clearing *clearing) {

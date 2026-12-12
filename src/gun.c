@@ -1,8 +1,33 @@
 #include "game_audio.h"
 #include "gun.h"
+#include "enemy.h"
 #include "raymath.h"
 #include <math.h>
 #include <string.h>
+
+Vector2 GunAssistedDirection(const Clearing *map, const EnemyGroup *enemies,
+                                    Vector2 origin, Vector2 direction, float angleDegrees) {
+    const float maxDistance = 550.0f;
+    const float minAlignment = cosf(angleDegrees * DEG2RAD);
+    Vector2 bestDirection = direction;
+    float bestScore = -1.0f;
+    for (int i = 0; i < ENEMY_COUNT; i++) {
+        const Enemy *enemy = &enemies->list[i];
+        if (!EnemyCanBeHit(enemy)) continue;
+        Vector2 center = EnemyCenter(enemy);
+        Vector2 offset = Vector2Subtract(center, origin);
+        float distance = Vector2Length(offset);
+        if (distance <= GUN_MUZZLE_OFFSET || distance > maxDistance) continue;
+        Vector2 candidate = Vector2Scale(offset, 1.0f / distance);
+        float alignment = Vector2DotProduct(direction, candidate);
+        if (alignment < minAlignment) continue;
+        float score = alignment - 0.04f * distance / maxDistance;
+        if (score <= bestScore || !MapHasClearPath(map, origin, center)) continue;
+        bestScore = score;
+        bestDirection = candidate;
+    }
+    return bestDirection;
+}
 
 #define SHOT_SPEED GUN_BASE_SHOT_SPEED
 #define SHOT_LIFE 0.85f
@@ -19,7 +44,22 @@ static void AddImpact(Gun *gun, Vector2 at) {
     }
 }
 
-static Texture2D LoadGunBody(const char *path, GunBodyAtlas *fit, int columns, int rows) {
+static void ShowRearIdleGun(Image *image, int columns, int rows) {
+    // Reuse the metal barrel from the right profile. It hangs beside the cape in the rear view.
+    Image barrel = ImageFromImage(*image,(Rectangle){46,203,14,6});
+    if (!barrel.data) return;
+    ImageRotateCW(&barrel);
+    Rectangle source = {0,0,barrel.width,barrel.height};
+    for (int row = 1; row < rows; row += 4) {
+        for (int col = 0; col < columns; col++) {
+            Rectangle destination = {col*64+49,row*80+45,barrel.width,barrel.height};
+            ImageDraw(image,barrel,source,destination,WHITE);
+        }
+    }
+    UnloadImage(barrel);
+}
+
+static Texture2D LoadGunBody(const char *path, GunBodyAtlas *fit, int columns, int rows, bool idle) {
     Image image = LoadImage(path);
     Texture2D texture = {0};
     if (image.data && image.width == columns*64 && image.height == rows*80) {
@@ -47,6 +87,7 @@ static Texture2D LoadGunBody(const char *path, GunBodyAtlas *fit, int columns, i
                 }
             }
             UnloadImageColors(pixels);
+            if (idle) ShowRearIdleGun(&image,columns,rows);
             texture = LoadTextureFromImage(image);
         }
     }
@@ -58,9 +99,9 @@ bool InitGun(Gun *gun) {
     *gun = (Gun){0};
     gun->projectile = LoadTexture("assets/arma_fogo_projetil.png");
     gun->impact = LoadTexture("assets/arma_fogo_impacto.png");
-    gun->body = LoadGunBody("assets/protagonista/fluido/arma_fogo_disparo.png",&gun->shotFit,8,4);
-    gun->idleBody = LoadGunBody("assets/protagonista/fluido/arma_fogo_idle_novo.png",&gun->idleFit,4,12);
-    gun->walkBody = LoadGunBody("assets/protagonista/fluido/arma_fogo_caminhada.png",&gun->walkFit,GUN_WALK_FRAMES,12);
+    gun->body = LoadGunBody("assets/protagonista/fluido/arma_fogo_disparo.png",&gun->shotFit,8,4,false);
+    gun->idleBody = LoadGunBody("assets/protagonista/fluido/arma_fogo_idle_novo.png",&gun->idleFit,4,12,true);
+    gun->walkBody = LoadGunBody("assets/protagonista/fluido/arma_fogo_caminhada.png",&gun->walkFit,GUN_WALK_FRAMES,12,false);
     if (!gun->projectile.id || !gun->impact.id ||
         !gun->body.id || !gun->idleBody.id || !gun->walkBody.id) {
         UnloadGun(gun);

@@ -5,7 +5,7 @@
 #include "game_audio.h"
 #include "menu_scene.h"
 #include "video_settings.h"
-typedef enum MenuAction { MENU_NONE, MENU_START, MENU_CONTINUE, MENU_QUIT } MenuAction;
+typedef enum MenuAction { MENU_NONE, MENU_START, MENU_CONTINUE, MENU_QUIT, MENU_COOP } MenuAction;
 typedef enum PauseAction { PAUSE_NONE, PAUSE_RESUME, PAUSE_MAIN_MENU } PauseAction;
 typedef enum PausePage { PAUSE_OPTIONS, PAUSE_SETTINGS, PAUSE_CONTROLS } PausePage;
 typedef struct PauseMenu {
@@ -17,7 +17,7 @@ typedef struct PauseMenu {
     int selected;
 } PauseMenu;
 typedef struct Menu {
-    Texture2D background, mainButtons;
+    Texture2D background, mainButtons, multiplayerLettering;
     Texture2D buttonGlow;
     MenuScene *scene;
     float sceneTime, introTime, departureTime;
@@ -36,6 +36,7 @@ typedef struct Menu {
 } Menu;
 bool InitMenu(Menu *menu);
 void UnloadMenu(Menu *menu);
+void ResetMainMenu(Menu *menu);
 MenuAction UpdateMenu(Menu *menu);
 bool MenuControlsVisible(const Menu *menu);
 void DrawMenu(const Menu *menu);
@@ -46,6 +47,7 @@ bool IsGameFullscreen(void);
 void DrawPauseMenu(const Menu *menu);
 bool SaveMenuCheckpoint(int weapon);
 int LoadMenuCheckpointWeapon(void);
+void SetCheckpointWritesEnabled(bool enabled);
 bool SaveClearingCheckpoint(const RunProgress *progress);
 bool LoadClearingCheckpoint(RunProgress *progress);
 #endif

@@ -1,5 +1,11 @@
 # Jogo PIF — continuidade entre computadores e chats
 
+## Integração do co-op com o balanceamento e a renderização (11/12/2026)
+
+- **Implementado:** o merge integra o co-op local, os retratos e os controles dos dois jogadores com os ajustes do Coveiro e do Necromante. Na Terra dos Ossos, monstros e recortes são desenhados antes, entre ou depois dos dois jogadores, conforme a ordem dos pés. Nas capelas, os recortes compactos respeitam a faixa entre P1 e P2.
+- **Validação:** build Release em `out/review/balanceamento/JogoPiF.exe`. Passaram `campaign_lighting`, `enemy_audit`, `map_connectivity`, `player_collision`, `clearing_encounter`, `guardian_story_flow` e `pistol_aim`.
+- **Pendente:** conferir em partida com dois controles a sobreposição dos personagens e dos monstros na Terra dos Ossos.
+
 ## Tempos de ataque do Necromante (11/12/2026)
 
 - **Implementado:** avisos, impactos, intervalos de combos, durações de habilidades e pausas entre ataques e transformações receberam +8%, com arredondamento ao meio milissegundo. A pausa entre habilidades é de 0,2915 s nas formas 1 e 2 e 0,1405 s na forma 3.
@@ -28,6 +34,36 @@
 - **Implementado:** cada impacto da investida normal, dupla ou da Pá Cravada causa 43 PV com poder 1×, antes 53 PV. O dano continua escalando com o poder do chefe.
 - **Validação:** build Release em `out/review/balanceamento/JogoPiF.exe`. Passaram `enemy_audit` e `clearing_encounter`. Capturas do aviso e do impacto conferidas em `out/review/balanceamento/audit/cemetery_roots_warning.png` e `out/review/balanceamento/audit/cemetery_roots_impact.png`.
 - **Pendente:** conferir a legibilidade e o tempo de reação em partida.
+
+
+## Arte inicial do P2 para o co-op (11/12/2026)
+
+- O P2 usa cabelo prateado e capa verde-petróleo com bordas douradas. Os PNGs transparentes ficam em `assets/protagonista/p2/`. Em `p2_movimento.png`, cada célula tem 64 × 80 px e as colunas trazem espera e quatro passos. Em `p2_esquiva.png`, cada célula tem 112 × 80 px e as quatro colunas trazem preparação, avanço, pose baixa e recuperação. As linhas de ambas as folhas são frente, costas, esquerda e direita. Os pés usam a mesma linha de referência dentro de cada célula.
+- `hud_base.png` mantém o tamanho de 2082 × 640 px e o encaixe das texturas de preenchimento de vida e esquiva do P1. A prévia preenchida está em `out/review/audit/p2/hud_p2_completo.png`.
+- O renderizador cooperativo põe o retrato do P1 na ponta direita e o do P2 na ponta esquerda. Os rostos olham para o centro. Molduras e preenchimentos são espelhados, com as barras apontando para o centro, textos legíveis e um cronômetro compartilhado. Prévias em 1280 × 720 e 800 × 450 em `out/review/audit/p2/`. O modo solo usa sua composição anterior.
+## Co-op local (11/12/2026)
+
+- No menu principal, **Multiplayer** fica logo abaixo de **Iniciar Jogo**. O botão usa os ornamentos dourados, o foco e o brilho dos demais botões e abre a seleção do co-op local. O letreiro próprio em `assets/menu/buttons/multiplayer_lettering.png` segue as serifas, a paleta de dourado envelhecido e o desgaste pixelado das letras do menu. Prévia em `out/review/audit/menu-multiplayer.png`. Teclado e mouse entram juntos quando usados. Cada controle reconhecido aparece individualmente com um comando. As vagas são P2 à esquerda e P1 à direita. Os lados aceitam um dispositivo cada. É possível jogar com teclado e mouse + controle ou com dois controles. Depois da confirmação, o P1 escolhe sua arma e o P2 escolhe a dele.
+- O P2 usa os próprios sprites de movimento e esquiva, tem vida, esquiva e combate independentes e usa a mesma assistência de mira da pistola no controle. O grupo compartilha as recompensas da run. O P1 conduz as recompensas e as interações enquanto estiver de pé. Se cair, a P2 assume essas interações com seus próprios controles. Qualquer integrante caído fica fora do combate até a próxima troca de mapa, quando retorna com a vida cheia. O sobrevivente mantém sua vida atual. O co-op é local e funciona em uma sessão, com o save e o ranking solo preservados.
+- A IA do grupo alterna seu alvo entre os jogadores conforme a proximidade.
+- O fluxo do menu principal até a Clareira, com duas armas distintas e os dois HUDs, passou com entradas simuladas nos dois arranjos. Também foram verificados a disputa por uma vaga, a desconexão, a movimentação e o disparo contínuo. Validação com dois controles físicos fica pendente. Prévia da seleção em `out/review/audit/coop-menu.png`.
+
+- P1 e P2 têm 0,15 s de invulnerabilidade após o movimento da esquiva, inclusive quando uma parede encurta o dash. Um dash completo dura até 0,51 s contando a proteção. Durante a janela extra, o jogador pode andar e atacar. A proteção pertence ao jogador que fez a esquiva.
+- A simulação verificou o dash completo, o término antecipado por colisão e o retorno da vulnerabilidade para os dois jogadores. Também verificou que a queda individual mantém a partida ativa e que o companheiro volta com a vida cheia no mapa seguinte.
+
+## Retratos e Game Over no co-op (11/12/2026)
+
+- Os dois HUDs usam as mesmas faixas, calculadas pela proporção do HP máximo de cada jogador. Normal acima de 60%, desgaste entre 36% e 60%, ferimento crítico até 35% e derrota com HP zerado. Acima de zero, os retratos reagem independentemente.
+- Os novos retratos da P2 ficam em `assets/protagonista/p2/retrato_media.png`, `retrato_critica.png` e `retrato_derrota.png`. A revisão reforça a progressão do P1. No desgaste, a P2 tem um olhar mais irritado e sangue na sobrancelha, no rosto e no ombro. No crítico, ela cerra os dentes, com pupilas vermelhas sobre olhos sombreados, ferimentos mais avermelhados e aura carmesim. Na derrota, baixa a cabeça e fecha os olhos, com mais marcas de combate. A moldura perde saturação e as manchas preservam o carmesim. As três artes mantêm o cabelo prateado, a capa verde-petróleo e o estilo pixel art. O jogo encaixa os retratos na mesma moldura do HUD. Prévia em `out/review/audit/coop-estados-hud.png`.
+- O HUD de quem caiu mostra derrota e indica o retorno no próximo mapa. Em combate, o Game Over da dupla só abre quando os dois chegam a zero HP. A derrota da campanha ao esgotar as tentativas do Grande Selo Profano também encerra a partida. Reiniciar, inclusive pelo controle do P2, leva às duas escolhas de armas e depois à primeira onda da Clareira. Voltar ao menu encerra a sessão e consome o clique ou a tecla antes de habilitar a página inicial. Se a dupla cair depois da Capela Invertida e a bênção estiver disponível, o P1 ainda pode reviver uma vez com 50% da vida máxima ao acertar a pergunta.
+- Verificados os limites das faixas de HP. O teste do fluxo da partida simulou a queda do P1 e da P2 separadamente, confirmou o controle do sobrevivente e o retorno de quem caiu ao trocar da Clareira para o Cemitério. Também verificou a derrota dos dois nas duas ordens, o retorno ao menu com clique ou Esc e a derrota por esgotar as tentativas do selamento final.
+
+## Animações e sombras do P2 (11/12/2026)
+
+- P1 e P2 compartilham a seleção de quadros, escala, pivô, caminhada por distância e inclinação corporal. No co-op, a caminhada usa os mesmos quadros completos para todas as armas. A respiração usa um único quadro, com pulsação suave aplicada ao redor do apoio dos pés. A esquiva usa a sequência direcional completa e o mesmo deslocamento visual da sombra nos dois jogadores.
+- O co-op usa a mesma passada por distância, giro e inclinação nos dois jogadores. A altura do corpo e a linha dos pés foram conferidas nas quatro direções. Os atlas de ataque foram ajustados pela altura do corpo de referência, preservando o movimento de recuo e a postura de cada golpe. As poses específicas da arma aparecem durante os ataques. Na espera, a katana e a pistola também ficam visíveis nas quatro direções, com um quadro fixo por direção, escala calibrada e respiração com os pés ancorados. A pistola aparece ao lado da capa no quadro de costas.
+- O jogo gera as variantes do P2 com cabelo prateado e capa verde-petróleo a partir das folhas de movimento. Elas incluem a mira e o disparo da pistola, as três sequências de corte da katana e a ativação da Bíblia. As poses são acompanhadas pelos efeitos de combate e não entram na projeção da sombra quando contêm rastros.
+- A auditoria comparou as 13 folhas e confirmou dimensões e transparência idênticas entre variantes, com poses de ataque e esquiva conferidas nas quatro direções. Os três ataques também foram acionados com comandos simulados em uma partida de co-op, pela rotina do jogo. Prévia comparativa em `out/review/audit/p2-ataques.png`. A comparação de movimento em `out/review/audit/p2-movimentacao.png` verifica altura, linha dos pés e quadros nas quatro direções, em 120 fases por combinação de armas. A auditoria de espera armada verificou as duas armas, ambos os jogadores e as quatro direções em 120 fases de respiração. Prévia em `out/review/audit/coop-armas-em-espera.png`.
 
 ## Invulnerabilidade após o dash (11/12/2026)
 
