@@ -194,6 +194,7 @@ void UpdateEnemies(EnemyGroup *group, const Clearing *clearing,
                    Vector2 player, float deltaTime, bool playerDodging,
                    int *playerHealth, int playerMaxHealth);
 void DrawEnemies(const EnemyGroup *group, Vector2 player, bool foreground);
+void DrawBossMeleeWarning(const Enemy *boss, float windup, float range, float arcDot);
 void DrawHumanBoss(const EnemyGroup *group, const Enemy *enemy, bool foreground);
 void DrawHealthPickup(Vector2 position);
 void DrawBossGroundSeal(Texture2D sealMarker, Vector2 position);

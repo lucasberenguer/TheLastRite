@@ -12,7 +12,8 @@
 | Multiplicador de dano inicial | `1.0x` | `NewRunProgress()` (`damage`) | `src/run_progress.h` |
 | Velocidade de movimento base | `204.0 px/s` | `NewRunProgress()` (`speed`) | `src/run_progress.h` |
 | Velocidade da esquiva (dash) | `460.0 px/s` | `dodgeSpeed` | `src/game.c` |
-| Duração da esquiva (invulnerável) | `0.36 s` | `dodgeDuration` | `src/game.c` |
+| Duração do movimento da esquiva | Até `0.36 s` | `dodgeDuration` | `src/game.c` |
+| Invulnerabilidade da esquiva | Durante o movimento e por mais `0.15 s` após o fim (até `0.51 s` no total) | `dodgeProtectionAfter` | `src/game.c` |
 | Recarga base da esquiva | `5.0 s` | `dodgeRecovery` | `src/game.c` |
 
 ---
@@ -195,11 +196,11 @@ Todo o cálculo é aditivo, acumulativo e sem teto. O dano final aplicado em cad
 - **Vida Base**: `2.200` PV (`ARENA_BOSS_BASE_HEALTH`).
 - **Velocidade**: `100 px/s` (Fase 1) / `150 px/s` (Fase 2, `1.5x`).
 - **Fases**: Fase 2 aos `50%` de vida (`1.100` PV), com transição de `1.0 s`.
-- **IA e Pressão**: intervalo entre conjurações de `2.25 s` (F1) / `1.55 s` (F2); esquiva lateral de `0.22 s` (recarga `4.4 s` / `3.4 s`) entre `95` e `215 px`. Pressão corpo a corpo até `132 px`, alcance de golpe `118 px`, intervalo entre golpes melee `1.15 s` (F1) / `1.0 s` (F2).
+- **IA e Pressão**: intervalo entre conjurações de `2.25 s` (F1) / `1.55 s` (F2); esquiva lateral de `0.22 s` (recarga `4.4 s` / `3.4 s`) entre `95` e `215 px`. Pressão corpo a corpo até `132 px`, com recarga de `3.50 s` (F1) / `2.80 s` (F2) contada a partir do início do golpe.
 
 | Ataque | Dano Base | Aviso (`warning`) | Raio / Alcance | Observações |
 | --- | --- | --- | --- | --- |
-| Corpo a corpo (`GUARDIAN_MELEE`) | `26` | quadro 4 / `10 fps` | `118 px` | Priorizado em curta distância |
+| Corpo a corpo | `26` | `0.68 s` | `118 px` | Setor laranja com borda dourada durante a preparação |
 | Raízes (`GUARDIAN_ROOTS`) | `30` | `0.80 s` | `74 px` | Duração total `1.60 s` |
 | Onda de Raízes (`GUARDIAN_ROOT_WAVE`) | `36` | `0.65 s` | `60 px` | Impacto entre `+0.17 s` e `+0.42 s` após aviso |
 | Maldição (`GUARDIAN_CURSE`) | `42` | `1.00 s` | `110 px` | Grande área circular |
@@ -212,7 +213,7 @@ Todo o cálculo é aditivo, acumulativo e sem teto. O dano final aplicado em cad
 
 | Ataque | Dano Efetivo (base `power=1`) | Aviso / Impacto | Velocidade / Alcance | Observações |
 | --- | --- | --- | --- | --- |
-| Pazada corpo a corpo | `33` (`26 * 1.265`) | `0.30 s` (duração `0.72 s`) | `122 px` | Recarga melee `1.65 s` |
+| Pazada corpo a corpo | `33` (`26 * 1.265`) | `0.30 s` (duração `0.72 s`) | `122 px` | Setor laranja com borda dourada, ajustado à direção e à abertura da pazada. Recarga de `2.00 s` (F1) / `1.65 s` (F2) a partir do início do golpe |
 | Raízes | `38` (`30 * 1.265`) | `0.62 s` (fim `1.02 s`) | Área marcada | F2 adiciona raízes laterais |
 | Arremesso da Pá | `46` (`36 * 1.265`) | `0.62 s` | Ida `620` / `740 px/s`; volta `660` / `760 px/s`; raio `43 px` | F2 lança 3 pás; 1 acerto na ida e 1 na volta |
 | Investida | `53` (`42 * 1.265`) | `0.62 s` | `515.2 px/s` (F1) / `625.6 px/s` (F2) | F2 faz investida dupla (2º aviso de `0.33 s`) |

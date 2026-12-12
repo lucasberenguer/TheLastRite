@@ -28,6 +28,19 @@
 - O co-op usa a mesma passada por distância, giro e inclinação nos dois jogadores. A altura do corpo e a linha dos pés foram conferidas nas quatro direções. Os atlas de ataque foram ajustados pela altura do corpo de referência, preservando o movimento de recuo e a postura de cada golpe. As poses específicas da arma aparecem durante os ataques. Na espera, a katana e a pistola também ficam visíveis nas quatro direções, com um quadro fixo por direção, escala calibrada e respiração com os pés ancorados. A pistola aparece ao lado da capa no quadro de costas.
 - O jogo gera as variantes do P2 com cabelo prateado e capa verde-petróleo a partir das folhas de movimento. Elas incluem a mira e o disparo da pistola, as três sequências de corte da katana e a ativação da Bíblia. As poses são acompanhadas pelos efeitos de combate e não entram na projeção da sombra quando contêm rastros.
 - A auditoria comparou as 13 folhas e confirmou dimensões e transparência idênticas entre variantes, com poses de ataque e esquiva conferidas nas quatro direções. Os três ataques também foram acionados com comandos simulados em uma partida de co-op, pela rotina do jogo. Prévia comparativa em `out/review/audit/p2-ataques.png`. A comparação de movimento em `out/review/audit/p2-movimentacao.png` verifica altura, linha dos pés e quadros nas quatro direções, em 120 fases por combinação de armas. A auditoria de espera armada verificou as duas armas, ambos os jogadores e as quatro direções em 120 fases de respiração. Prévia em `out/review/audit/coop-armas-em-espera.png`.
+## Invulnerabilidade após o dash (11/12/2026)
+
+- **Implementado:** o jogador fica protegido de ataques durante o dash e por mais 0,15 s a partir do fim do movimento, inclusive quando um obstáculo encerra o dash antes dos 0,36 s. Um dash completo dá até 0,51 s de proteção.
+- **Implementado:** a janela adicional afeta a proteção contra ataques. O jogador já pode voltar a andar e atacar nesse intervalo, e a recarga segue a regra anterior.
+- **Validação:** build Release em `out/review/balanceamento/JogoPiF.exe`. Os testes `enemy_audit` e `clearing_encounter` passaram.
+- **Pendente:** conferir a janela adicional em partida, especialmente ao terminar o dash dentro de uma área de ataque.
+
+## Recarga e aviso corpo a corpo dos chefes (11/12/2026)
+
+- **Implementado:** a recarga corpo a corpo do Guardião da Clareira é de 3,50 s na fase 1 e 2,80 s na fase 2. A do Coveiro é de 2,00 s na fase 1 e 1,65 s na fase 2. A contagem começa no início da preparação do golpe.
+- **Implementado:** a pazada do Coveiro usa o mesmo aviso de chão do Guardião, com preenchimento laranja e borda dourada. O setor acompanha a direção, o alcance e a abertura da pazada durante os 0,30 s de preparação.
+- **Validação:** build Release em `out/review/balanceamento/JogoPiF.exe`. Os testes `enemy_audit` e `clearing_encounter` passaram.
+- **Pendente:** conferir a legibilidade do novo aviso em partida.
 
 ## Poças da Clareira (11/12/2026)
 
