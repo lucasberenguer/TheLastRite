@@ -11,7 +11,7 @@ enum { PAUSE_SCENE = 0, PAUSE_PLATE = 2, PAUSE_ICON = 3, PAUSE_FRAME = 4, MENU_B
 
 static const Color buttonText = {255, 226, 181, 255};
 
-enum MainMenuButton { MAIN_START, MAIN_CONTINUE, MAIN_SETTINGS, MAIN_CREDITS, MAIN_QUIT, MAIN_BUTTON_COUNT };
+enum MainMenuButton { MAIN_START, MAIN_COOP, MAIN_CONTINUE, MAIN_SETTINGS, MAIN_CREDITS, MAIN_QUIT, MAIN_BUTTON_COUNT };
 static const float menuIntroDuration = 3.8f;
 static const float menuDepartureDuration = 0.68f;
 
@@ -120,6 +120,22 @@ static Texture2D LoadMainButtons(void) {
     return texture;
 }
 
+static Texture2D LoadMultiplayerLettering(void) {
+    Image image = LoadImage("assets/menu/buttons/multiplayer_lettering.png");
+    if (!image.data) return (Texture2D){0};
+    // Clear the faint generated halo so the old atlas supplies the background and glow.
+    ImageAlphaClear(&image,BLANK,.65f);
+    Rectangle ink = GetImageAlphaBorder(image,.65f);
+    Texture2D texture = {0};
+    if (ink.width > 0 && ink.height > 0) {
+        ImageCrop(&image,ink);
+        texture = LoadTextureFromImage(image);
+        if (texture.id) SetTextureFilter(texture,TEXTURE_FILTER_POINT);
+    }
+    UnloadImage(image);
+    return texture;
+}
+
 static Texture2D LoadPauseFrame(void) {
     Image source = LoadImage("assets/pausa_moldura.png");
     if (!source.data) return (Texture2D){0};
@@ -156,7 +172,12 @@ bool SaveMenuCheckpoint(int weapon) {
     return SaveClearingCheckpoint(&progress);
 }
 
+static bool checkpointWritesEnabled = true;
+
+void SetCheckpointWritesEnabled(bool enabled) { checkpointWritesEnabled = enabled; }
+
 bool SaveClearingCheckpoint(const RunProgress *p) {
+    if (!checkpointWritesEnabled) return true;
     char data[320];
     int level = (p->weapon >= 0 && p->weapon < 3) ? p->weaponLevel[p->weapon] : p->weaponLevel[0];
     int initWeapon = (p->initialWeapon >= 0 && p->initialWeapon < 3) ? p->initialWeapon : p->weapon;
@@ -325,7 +346,11 @@ bool InitMenu(Menu *m) {
     *m = (Menu){0};
     m->background = LoadTexture("assets/menu_principal_arte.png");
     m->mainButtons = LoadMainButtons();
-    if (!m->background.id || !m->mainButtons.id) { UnloadMenu(m); return false; }
+    m->multiplayerLettering = LoadMultiplayerLettering();
+    if (!m->background.id || !m->mainButtons.id || !m->multiplayerLettering.id) {
+        UnloadMenu(m);
+        return false;
+    }
     SetTextureFilter(m->background, TEXTURE_FILTER_POINT);
     SetTextureFilter(m->mainButtons, TEXTURE_FILTER_POINT);
     m->scene = LoadMenuScene();
@@ -380,6 +405,7 @@ void UnloadMenu(Menu *m) {
     for (int i=0; i<4; i++) if (m->creditPhotos[i].id) UnloadTexture(m->creditPhotos[i]);
     if (m->fogTexture.id) UnloadTexture(m->fogTexture);
     if (m->mainButtons.id) UnloadTexture(m->mainButtons);
+    if (m->multiplayerLettering.id) UnloadTexture(m->multiplayerLettering);
     if (m->buttonGlow.id) UnloadTexture(m->buttonGlow);
     UnloadMenuScene(m->scene);
     if (m->background.id) UnloadTexture(m->background);
@@ -824,6 +850,14 @@ bool MenuControlsVisible(const Menu *m) {
     return m->introTime >= menuIntroDuration && !m->starting;
 }
 
+void ResetMainMenu(Menu *m) {
+    m->page = 0;
+    m->selected = MAIN_START;
+    m->starting = false;
+    m->departureTime = 0;
+    m->introTime = menuIntroDuration;
+}
+
 MenuAction UpdateMenu(Menu *m) {
     const bool reduced = GetVideoSettings()->reduceMenuMotion;
     const float dt = fminf(GetFrameTime(), .1f);
@@ -891,14 +925,45 @@ MenuAction UpdateMenu(Menu *m) {
         case MAIN_CONTINUE: return m->hasSave ? MENU_CONTINUE : MENU_NONE;
         case MAIN_SETTINGS: m->page = 1; return MENU_NONE;
         case MAIN_CREDITS: m->page = 2; return MENU_NONE;
+        case MAIN_COOP: return MENU_COOP;
         case MAIN_QUIT: return MENU_QUIT;
         default: return MENU_NONE;
     }
 }
 
+static void DrawMultiplayerButton(const Menu *m, Rectangle sprite, Rectangle dest, float scale, Color tint) {
+    Texture2D atlas = m->mainButtons;
+    // Reuse the gold ornaments around the lettering in the Continue sprite.
+    const Rectangle oldLabel = {195,51,332,65};
+    const float right = oldLabel.x + oldLabel.width;
+    const float bottom = oldLabel.y + oldLabel.height;
+    const Rectangle ornament[] = {
+        {0,0,sprite.width,oldLabel.y},
+        {0,bottom,sprite.width,sprite.height-bottom},
+        {0,oldLabel.y,oldLabel.x,oldLabel.height},
+        {right,oldLabel.y,sprite.width-right,oldLabel.height}
+    };
+    for (unsigned i=0;i<sizeof(ornament)/sizeof(*ornament);i++) {
+        Rectangle part=ornament[i];
+        DrawTexturePro(atlas,(Rectangle){sprite.x+part.x,sprite.y+part.y,part.width,part.height},
+            (Rectangle){dest.x+part.x*scale,dest.y+part.y*scale,part.width*scale,part.height*scale},
+            (Vector2){0},0,tint);
+    }
+    Rectangle backing={dest.x+oldLabel.x*scale,dest.y+oldLabel.y*scale,
+                       oldLabel.width*scale,oldLabel.height*scale};
+    DrawTexturePro(atlas,(Rectangle){sprite.x+oldLabel.x-5,sprite.y+oldLabel.y,5,oldLabel.height},
+                   backing,(Vector2){0},0,tint);
+    Texture2D lettering = m->multiplayerLettering;
+    float inkScale = scale * fminf(390.0f/lettering.width,53.0f/lettering.height);
+    Rectangle ink = {dest.x+(dest.width-lettering.width*inkScale)*.5f,
+                     dest.y+59*scale,lettering.width*inkScale,lettering.height*inkScale};
+    DrawTexturePro(lettering,(Rectangle){0,0,lettering.width,lettering.height},ink,(Vector2){0},0,tint);
+}
+
 static void DrawMainButton(const Menu *m, int index) {
     Rectangle bounds = MainButtonBounds(m, index);
-    Rectangle sprite = mainButtonSprites[index];
+    int styleIndex = index == MAIN_COOP ? MAIN_CONTINUE : index;
+    Rectangle sprite = mainButtonSprites[styleIndex];
     bool selected = index == m->selected;
     bool disabled = index == MAIN_CONTINUE && !m->hasSave;
     bool reduced = GetVideoSettings()->reduceMenuMotion;
@@ -919,10 +984,11 @@ static void DrawMainButton(const Menu *m, int index) {
     Color tint = pressed ? (Color){255, 236, 189, 255} :
                  (selected || hovered) ? WHITE : (Color){223, 218, 215, 255};
     tint = Fade(tint, opacity*(disabled ? .50f : 1));
-    DrawTexturePro(m->mainButtons, sprite, dest, (Vector2){0}, 0, tint);
+    if (index == MAIN_COOP) DrawMultiplayerButton(m,sprite,dest,scale,tint);
+    else DrawTexturePro(m->mainButtons,sprite,dest,(Vector2){0},0,tint);
     if (m->buttonGlow.id && !disabled && (selected || hovered)) {
         int pulse = reduced ? 5 : (int)(fmodf(m->sceneTime, 1.6f)*7.5f);
-        int frame = index*12 + pulse;
+        int frame = (styleIndex > MAIN_COOP ? styleIndex-1 : styleIndex)*12 + pulse;
         Rectangle glow = {(frame%6)*360, (frame/6)*93, 360, 93};
         Color light = pressed ? (Color){255,225,146,255} : WHITE;
         DrawTexturePro(m->buttonGlow, glow, dest, (Vector2){0}, 0, Fade(light, opacity*(selected ? 1 : .60f)));

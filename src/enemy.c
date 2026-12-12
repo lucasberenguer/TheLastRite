@@ -1327,7 +1327,7 @@ static bool BoneLordHidden(const Enemy *boss) {
 void CollectActorShadows(const EnemyGroup *group, Vector2 player, float dodgeLift,
                          bool castPlayer, SceneLights *scene) {
     if (castPlayer)
-        AddSceneCaster(scene,player,24 + 5*dodgeLift,91,.65f - .31f*dodgeLift,SCENE_MAIN_ACTOR);
+        AddPlayerShadowCaster(scene,player,dodgeLift);
     for (int i = 0; i < ENEMY_COUNT; i++) {
         const Enemy *enemy = &group->list[i];
         if (enemy->state == ENEMY_GONE || enemy->state == ENEMY_QUEUED ||

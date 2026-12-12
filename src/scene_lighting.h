@@ -42,4 +42,7 @@ static inline void AddSceneCaster(SceneLights *scene, Vector2 feet, float halfWi
     if (scene->casterCount < SCENE_CASTER_LIMIT)
         scene->casters[scene->casterCount++] = (SceneCaster){feet, halfWidth, reach, contactOpacity, kind};
 }
+static inline void AddPlayerShadowCaster(SceneLights *scene, Vector2 feet, float lift) {
+    AddSceneCaster(scene,feet,24+5*lift,91,.65f-.31f*lift,SCENE_MAIN_ACTOR);
+}
 #endif

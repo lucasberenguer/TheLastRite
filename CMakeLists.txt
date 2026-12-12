@@ -27,6 +27,8 @@ set(AUDIO_SOURCES src/game_audio.c src/boss_music.c)
 set(SOURCES
     src/game.c
     src/game_input.c
+    src/coop.c
+    src/player_visual.c
     src/game_text.c
     src/logica.c
     src/dev_tools.c

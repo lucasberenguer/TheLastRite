@@ -56,6 +56,9 @@ typedef struct Gun {
     int level;
 } Gun;
 
+struct EnemyGroup;
+Vector2 GunAssistedDirection(const Clearing *map, const struct EnemyGroup *enemies,
+                            Vector2 origin, Vector2 direction, float angleDegrees);
 bool InitGun(Gun *gun);
 void UnloadGun(Gun *gun);
 void ResetGun(Gun *gun);

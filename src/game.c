@@ -1,4 +1,5 @@
 #include "game_input.h"
+#include "coop.h"
 #include "game_text.h"
 #include "raylib.h"
 #include "raymath.h"
@@ -66,52 +67,9 @@ static void DrawMapGuideArrow(Camera2D camera, Vector2 player, Vector2 target) {
     DrawTriangle(tip,Vector2Subtract(base,edge),Vector2Add(base,edge),gold);
 }
 
-static Vector2 FacingVector(int facing) {
-    switch (facing) {
-        case 1: return (Vector2) { 0.0f, -1.0f };
-        case 2: return (Vector2) { -1.0f, 0.0f };
-        case 3: return (Vector2) { 1.0f, 0.0f };
-        default: return (Vector2) { 0.0f, 1.0f };
-    }
-}
-
-static int PlayerWalkFacing(Vector2 traveled, int previousFacing) {
-    float horizontal = fabsf(traveled.x);
-    float vertical = fabsf(traveled.y);
-    // Diagonal movement keeps its previous axis until a slide clearly favors the other.
-    bool useHorizontal = previousFacing >= 2 ? horizontal > vertical * .80f
-                                              : horizontal > vertical * 1.25f;
-    if (useHorizontal) return traveled.x < 0.0f ? 2 : 3;
-    return traveled.y < 0.0f ? 1 : 0;
-}
-
 static Vector2 RotateVector2(Vector2 dir, float radians) {
     float c = cosf(radians), s = sinf(radians);
     return (Vector2){dir.x * c - dir.y * s, dir.x * s + dir.y * c};
-}
-
-static Vector2 GunAssistedDirection(const Clearing *map, const EnemyGroup *enemies,
-                                    Vector2 origin, Vector2 direction, float angleDegrees) {
-    const float maxDistance = 550.0f;
-    const float minAlignment = cosf(angleDegrees * DEG2RAD);
-    Vector2 bestDirection = direction;
-    float bestScore = -1.0f;
-    for (int i = 0; i < ENEMY_COUNT; i++) {
-        const Enemy *enemy = &enemies->list[i];
-        if (!EnemyCanBeHit(enemy)) continue;
-        Vector2 center = EnemyCenter(enemy);
-        Vector2 offset = Vector2Subtract(center, origin);
-        float distance = Vector2Length(offset);
-        if (distance <= GUN_MUZZLE_OFFSET || distance > maxDistance) continue;
-        Vector2 candidate = Vector2Scale(offset, 1.0f / distance);
-        float alignment = Vector2DotProduct(direction, candidate);
-        if (alignment < minAlignment) continue;
-        float score = alignment - 0.04f * distance / maxDistance;
-        if (score <= bestScore || !MapHasClearPath(map, origin, center)) continue;
-        bestScore = score;
-        bestDirection = candidate;
-    }
-    return bestDirection;
 }
 
 #define KATANA_BASE_RANGE 105.0f
@@ -137,18 +95,6 @@ typedef struct KatanaShockwave {
     float life;
     bool hitEnemies[ENEMY_COUNT];
 } KatanaShockwave;
-
-typedef struct KatanaSprites {
-    Texture2D idle;
-    Texture2D walk;
-    Texture2D attack[3];
-} KatanaSprites;
-
-static Rectangle PlayerSpriteSource(float pose, int facing, float width, float height) {
-    const int samples = 3;
-    int frame = (int)(pose*samples);
-    return (Rectangle){(frame/samples)*width,(facing + 4*(frame%samples))*height,width,height};
-}
 
 static void UnloadKatanaSprites(KatanaSprites *sprites) {
     if (sprites->idle.id) UnloadTexture(sprites->idle);
@@ -300,17 +246,14 @@ int main(void) {
     int playerHealth = 100;
     int playerMaxHealth = 100;
     float playerSpeed = PLAYER_BASE_SPEED;
-    const float dodgeSpeed = 460.0f;
-    const float dodgeDuration = 0.36f;
     const float dodgeRecovery = 5.0f;
     float dodgeRemaining = 0.0f;
+    float dodgeProtectionRemaining = 0.0f;
     float dodgeCooldown = 0.0f;
     Vector2 dodgeDirection = { 0.0f, 1.0f };
     int facing = 0; // 0: baixo, 1: cima, 2: esquerda, 3: direita
     int dodgeFacing = 0;
-    float walkTime = 0.0f;
-    float walkLean = 0.0f;
-    int walkFacing = 0;
+    PlayerWalkCycle walk = {0};
     bool walking = false;
     bool showCollisionGuide = false;
     bool showSpriteDebug = false;
@@ -327,7 +270,7 @@ int main(void) {
     float gunWalkPose = 0.0f;
     int bibleAttackFacing = 0;
     int katanaAttackId = 0;
-    enum { OPENING_SCREEN = 4, GUARDIAN_SCREEN = 5 };
+    enum { OPENING_SCREEN = 4, GUARDIAN_SCREEN = 5, COOP_SETUP_SCREEN = 6 };
     int screen = 0; /* 0: menu, 1: escolha da arma, 2: partida, 3: pausa */
     OpeningCutscene opening = {0};
     GuardianCutscene guardianIntro = {0};
@@ -357,10 +300,50 @@ int main(void) {
     InitAtmosphere();
     Vector2 gamepadAimDirection = {0};
 
+    const PlayerArt playerArt = {
+        .body=protagonist,.dash=dodgeSprites,.katana=katanaSprites,
+        .gunIdle=gun.idleBody,.gunWalk=gun.walkBody,.gunShot=gun.body,
+        .bibleIdle=bible.idle,.bibleWalk=bible.walk,.bibleCast=bible.activation
+    };
+    Coop coop = {0};
+    int coopPauseOwner = 0;
     bool audioDebug=false;
-    int audioMap=ClearingMapId(&clearing), audioHealth=playerHealth;
+    int audioMap=ClearingMapId(&clearing), audioHealth=playerHealth, audioPartnerHealth=0;
     bool audioWasInRun=false;
     while (!WindowShouldClose()) {
+        if (screen == 0 && coop.active) {
+            coop.active = false;
+            weaponSelect.coopPlayer = 0;
+            SetCheckpointWritesEnabled(true);
+        }
+        if (screen == 2 && coop.active && coop.map != ClearingMapId(&clearing)) {
+            bool revivePrimary = playerHealth<=0;
+            Vector2 arrival = revivePrimary ? coop.position : player;
+            SpawnCoopPlayer(&coop,&clearing,arrival,encounter.progress.maxHealth,false);
+            if (revivePrimary) {
+                player = coop.position;
+                coop.position = arrival;
+                playerHealth = encounter.progress.maxHealth;
+                dodgeProtectionRemaining = dodgeRemaining = dodgeCooldown = 0;
+                facing = 0;
+                walk = (PlayerWalkCycle){0};
+                gamepadAimDirection = (Vector2){0};
+            }
+        }
+        bool p1Fallen = playerHealth <= 0;
+        bool p2Fallen = coop.active && coop.health <= 0;
+        bool partnerLeads = coop.active && p1Fallen && !p2Fallen;
+        Vector2 *leaderPosition = partnerLeads ? &coop.position : &player;
+        int *leaderHealth = partnerLeads ? &coop.health : &playerHealth;
+        int coopDevice = INPUT_AUTO;
+        if (coop.active) {
+            int owner = 0;
+            if (screen == 3) owner = coopPauseOwner;
+            else if (screen == 1) owner = weaponSelect.coopPlayer == 2;
+            else if (screen == 2 || screen == GUARDIAN_SCREEN) owner = partnerLeads;
+            coopDevice = coop.devices[owner];
+        }
+        SelectInputDevice(coopDevice);
         UpdateGameInput();
         bool gamepadAiming = UsingGamepad();
         bool gesture=PadButtonPressed() || IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ||
@@ -374,7 +357,7 @@ int main(void) {
             audioDebug=!audioDebug;
             if (!audioDebug) ResetAudioDebugMusic();
         }
-        SetGameAudioContext(&menu.audio,player,gesture,!IsWindowFocused() || IsWindowMinimized(),
+        SetGameAudioContext(&menu.audio,*leaderPosition,gesture,!IsWindowFocused() || IsWindowMinimized(),
                             screen==3 || devTools.open || audioDebug);
         if (audioDebug) {
             BeginDrawing();
@@ -387,19 +370,29 @@ int main(void) {
         int mapNow=ClearingMapId(&clearing);
         if (audioInRun && (!audioWasInRun || mapNow!=audioMap)) PlaySfx(SFX_MAP);
         if (audioInRun && audioWasInRun && mapNow==audioMap) {
-            if (audioHealth>0 && playerHealth<=0) PlaySfx(SFX_PLAYER_DOWN);
-            else if (playerHealth<audioHealth) PlaySfx(SFX_PLAYER_HURT);
+            if ((audioHealth>0 && p1Fallen) || (p2Fallen && audioPartnerHealth>0)) PlaySfx(SFX_PLAYER_DOWN);
+            else if (playerHealth<audioHealth || (coop.active && coop.health<audioPartnerHealth)) PlaySfx(SFX_PLAYER_HURT);
             else if (playerHealth>audioHealth) PlaySfx(SFX_HEAL);
         }
+        if (coop.active && p1Fallen && audioHealth>0) {
+            ResetGun(&gun);
+            ResetBible(&bible);
+            dodgeProtectionRemaining = dodgeRemaining = katanaAttackRemaining = katanaAttackCooldown = katanaShockwaveCooldown = 0;
+            memset(katanaShockwaves,0,sizeof(katanaShockwaves));
+        }
+        if (coop.active && IgrisHoldingPlayer(&enemies) &&
+            (coop.targetTwo ? p2Fallen : p1Fallen))
+            enemies.list[0].attackConnected = false;
         audioMap=mapNow;
         audioHealth=playerHealth;
+        audioPartnerHealth=coop.active ? coop.health : 0;
         audioWasInRun=audioInRun;
         if ((screen==2 || screen==GUARDIAN_SCREEN || screen==OPENING_SCREEN) &&
-            !devTools.open && !openingPreview && playerHealth>0 &&
+            !devTools.open && !openingPreview && *leaderHealth>0 &&
             !(encounter.progress.map==NECROMANCER_MAP && encounter.phase==ENCOUNTER_CLEAR))
             SpeedrunTick(GetFrameTime());
-        bool resolvingDeath=(screen==2 || screen==3) && playerHealth<=0;
-        bool toolsBlocked=resolvingDeath || choosingWeaponAfterDeath || speedrunNamePending;
+        bool resolvingDeath=(screen==2 || screen==3) && p1Fallen && (!coop.active || p2Fallen);
+        bool toolsBlocked=coop.active || screen==COOP_SETUP_SCREEN || resolvingDeath || choosingWeaponAfterDeath || speedrunNamePending;
         if (toolsBlocked) devTools.open=false;
         bool devToggle=!toolsBlocked && IsKeyPressed(KEY_F1);
         bool devWasOpen=devTools.open;
@@ -424,7 +417,7 @@ int main(void) {
         int musicPhase=0;
         float musicStrength=1;
         if (screen==0) track=TRACK_MENU;
-        else if ((screen==2 || screen==3) && playerHealth>0) {
+        else if ((screen==2 || screen==3) && *leaderHealth>0) {
             int map=ClearingMapId(&clearing);
             const Enemy *boss=&enemies.list[0];
             if (clearing.chapel || clearing.basement || clearing.invertedChapel) {
@@ -484,7 +477,7 @@ int main(void) {
                 encounter.progress.health=playerHealth;
                 ResetGun(&gun);
                 ResetBible(&bible);
-                dodgeRemaining=dodgeCooldown=katanaAttackRemaining=katanaAttackCooldown=0;
+                dodgeProtectionRemaining=dodgeRemaining=dodgeCooldown=katanaAttackRemaining=katanaAttackCooldown=0;
                 screen=2;
                 devTools.open=false;
             } else if (action==DEV_CLEAR_STAGE && inPractice) {
@@ -525,12 +518,12 @@ int main(void) {
                     playerSpeed=encounter.progress.speed;
                     ResetGun(&gun);
                     ResetBible(&bible);
-                    dodgeRemaining=dodgeCooldown=katanaAttackRemaining=katanaAttackCooldown=0;
+                    dodgeProtectionRemaining=dodgeRemaining=dodgeCooldown=katanaAttackRemaining=katanaAttackCooldown=0;
                     katanaAttackId=0;
-                    walkTime=0;
-                    walkLean=0;
+                    walk.stride=0;
+                    walk.lean=0;
                     gunWalkPose=0;
-                    facing=walkFacing=0;
+                    facing=walk.facing=0;
                     entryFadeRemaining=0;
                     showCollisionGuide=devTools.collision;
                     screen=2;
@@ -550,18 +543,18 @@ int main(void) {
             if (guardianIntro.finished) {
                 bool skipped=guardianIntro.skipped;
                 UnloadGuardianCutscene(&guardianIntro);
-                encounter.progress.health=playerHealth;
+                encounter.progress.health=*leaderHealth;
                 if (guardianStory==GUARDIAN_STORY_INTRO) CompleteGuardianIntro(&encounter,true);
                 else if (guardianStory==GUARDIAN_STORY_LIBERATION) {
                     CompleteGuardianLiberation(&encounter);
-                    if (skipped) FindFreeMapPosition(&clearing,clearing.pedestal,&player);
+                    if (skipped) FindFreeMapPosition(&clearing,clearing.pedestal,leaderPosition);
                 } else if (guardianStory==VILLAGE_STORY_AFTERMATH) CompleteVillageCinematic(&encounter);
-                else if (guardianStory==ANGEL_STORY) CompleteAngelCinematic(&encounter,playerHealth);
+                else if (guardianStory==ANGEL_STORY) CompleteAngelCinematic(&encounter,*leaderHealth);
                 else if (guardianStory==IGRIS_STORY_INTRO) CompleteIgrisIntro(&encounter,&enemies);
                 else if (guardianStory==IGRIS_STORY_AFTERMATH)
-                    CompleteIgrisAftermath(&encounter,&enemies,&clearing,&player,playerHealth);
+                    CompleteIgrisAftermath(&encounter,&enemies,&clearing,leaderPosition,*leaderHealth);
                 else if (guardianStory==GUARDIAN_STORY_PASSAGE)
-                    CompleteGuardianPassage(&encounter,&enemies,&clearing,&player,playerHealth);
+                    CompleteGuardianPassage(&encounter,&enemies,&clearing,leaderPosition,*leaderHealth);
                 screen=2;
                 entryFadeRemaining=guardianStory==IGRIS_STORY_INTRO ? 0 : entryFadeDuration;
             }
@@ -574,6 +567,18 @@ int main(void) {
         if (screen == 0) {
             MenuAction action = UpdateMenu(&menu);
             if (action == MENU_QUIT) break;
+            if (action == MENU_COOP && (!InitPartnerArt(&coop.art,&playerArt) || !InitCoopHud(&hud))) {
+                TraceLog(LOG_WARNING,"Nao foi possivel carregar a arte ou o HUD do P2.");
+                action = MENU_NONE;
+            }
+            if (action == MENU_COOP) {
+                ResetCoopSeats(&coop);
+                screen = COOP_SETUP_SCREEN;
+                BeginGameFrame();
+                DrawCoopSeats(&coop);
+                EndGameFrame();
+                continue;
+            }
             if (action == MENU_START) {
                 weaponSelect.selected = 0;
                 screen = 1;
@@ -599,11 +604,11 @@ int main(void) {
             }
             if (screen == 2) {
                 player = clearing.spawn;
-                dodgeRemaining = 0.0f;
+                dodgeProtectionRemaining = dodgeRemaining = 0.0f;
                 dodgeCooldown = 0.0f;
-                facing = walkFacing = 0;
-                walkTime = 0.0f;
-                walkLean = 0.0f;
+                facing = walk.facing = 0;
+                walk.stride = 0.0f;
+                walk.lean = 0.0f;
                 gunWalkPose = 0.0f;
                 ResetBible(&bible);
                 ResetGun(&gun);
@@ -617,6 +622,23 @@ int main(void) {
             BeginGameFrame();
                 ClearBackground(BLACK);
                 DrawMenu(&menu);
+            EndGameFrame();
+            continue;
+        }
+        if (screen == COOP_SETUP_SCREEN) {
+            int action = UpdateCoopSeats(&coop);
+            if (action < 0) { screen = 0; continue; }
+            if (action > 0) {
+                coop.active = true;
+                coop.gun = gun;
+                coop.bible = bible;
+                SetCheckpointWritesEnabled(false);
+                weaponSelect.coopPlayer = 1;
+                weaponSelect.selected = 0;
+                screen = 1;
+            }
+            BeginGameFrame();
+            DrawCoopSeats(&coop);
             EndGameFrame();
             continue;
         }
@@ -640,16 +662,40 @@ int main(void) {
                 }
                 choice = currentWeapon;
             } else {
-                choice = UpdateWeaponSelect(&weaponSelect);
+                bool connected = !coop.active || InputDeviceAvailable(coopDevice);
+                weaponSelect.coopDesktop = coopDevice == INPUT_DESKTOP;
+                choice = connected ? UpdateWeaponSelect(&weaponSelect) :
+                    KeyPressed(KEY_ESCAPE) ? -2 : -1;
             }
             if (choice == -2) {
                 choosingWeaponAfterDeath=false;
-                screen = 0;
+                if (coop.active) {
+                    coop.active = false;
+                    weaponSelect.coopPlayer = 0;
+                    SetCheckpointWritesEnabled(true);
+                    screen = COOP_SETUP_SCREEN;
+                    BeginGameFrame();
+                    DrawCoopSeats(&coop);
+                    EndGameFrame();
+                } else screen = 0;
                 continue;
             }
             if (choice >= 0) {
                 choosingWeaponAfterDeath=false;
-                if (!fromOpening) { SpeedrunStart(0,true); speedrunRecorded=false; }
+                if (coop.active && !fromOpening) {
+                    coop.weapons[weaponSelect.coopPlayer-1] = choice;
+                    if (weaponSelect.coopPlayer == 1) {
+                        weaponSelect.coopPlayer = 2;
+                        weaponSelect.selected = 0;
+                        BeginGameFrame();
+                        ClearBackground(BLACK);
+                        DrawWeaponSelect(&weaponSelect);
+                        EndGameFrame();
+                        continue;
+                    }
+                    choice = coop.weapons[0];
+                }
+                if (!fromOpening) { SpeedrunStart(0,!coop.active); speedrunRecorded=false; }
                 if (!openingSeen) {
                     openingSeen = true;
                     if (InitOpeningCutscene(&opening, menu.audio.volume[AUDIO_MUSIC]/100.0f,
@@ -680,11 +726,11 @@ int main(void) {
                     TraceLog(LOG_WARNING, "Nao foi possivel salvar a arma escolhida");
                 player = clearing.spawn;
                 playerHealth = playerMaxHealth;
-                dodgeRemaining = 0.0f;
+                dodgeProtectionRemaining = dodgeRemaining = 0.0f;
                 dodgeCooldown = 0.0f;
-                facing = walkFacing = 0;
-                walkTime = 0.0f;
-                walkLean = 0.0f;
+                facing = walk.facing = 0;
+                walk.stride = 0.0f;
+                walk.lean = 0.0f;
                 gunWalkPose = 0.0f;
                 ResetBible(&bible);
                 ResetGun(&gun);
@@ -694,12 +740,19 @@ int main(void) {
                 katanaShockwaveCooldown = 0.0f;
                 memset(katanaShockwaves, 0, sizeof(katanaShockwaves));
                 entryFadeRemaining = entryFadeDuration;
+                if (coop.active) {
+                    gamepadAimDirection = (Vector2){0};
+                    SpawnCoopPlayer(&coop,&clearing,player,playerMaxHealth,true);
+                }
                 screen = 2;
             }
             if (fromOpening) continue;
             BeginGameFrame();
                 ClearBackground(BLACK);
                 DrawWeaponSelect(&weaponSelect);
+                if (coop.active && !InputDeviceAvailable(coopDevice))
+                    DrawGameTextIn("Reconecte o controle ou pressione Esc",
+                        (Rectangle){0,GetScreenHeight()*.88f,GetScreenWidth(),35},20,GOLD,GAME_TEXT_BODY);
             EndGameFrame();
             continue;
         }
@@ -788,11 +841,11 @@ int main(void) {
             screen=0;
             continue;
         }
-        if (playerHealth > 0) {
+        if (!resolvingDeath) {
             deathHandled=false;
             revivalPending=false;
         }
-        if (playerHealth <= 0) {
+        if (resolvingDeath) {
             if (!deathHandled) {
                 deathHandled=true;
                 devTools.invincible=false;
@@ -812,36 +865,45 @@ int main(void) {
                 revivalPending=false;
                 if (AnswerAngelRevival(&encounter,&revivalQuestion,choice,&playerHealth)) {
                     enemies.playerHitCooldown=fmaxf(enemies.playerHitCooldown,1.2f);
-                    dodgeRemaining=0;
+                    dodgeProtectionRemaining=dodgeRemaining=0;
                     continue;
                 }
                 revivalFailed=true;
             }
             encounter.phase=ENCOUNTER_DEFEAT;
-            bool restartImmediately=revivalFailed;
+            bool restartImmediately=revivalFailed && !coop.active;
             float sw = (float)GetScreenWidth();
             float sh = (float)GetScreenHeight();
             float centerX = sw / 2.0f;
             float centerY = sh / 2.0f;
             float btnGap = 24.0f;
             float btnWidth = fminf(280.0f, (sw - 80.0f - btnGap) / 2.0f);
-            float btnHeight = 64.0f;
-            float btnY = centerY + 38.0f;
+            float btnHeight = coop.active ? fminf(64,sh*.105f) : 64;
+            float btnY = coop.active ? sh*.655f : centerY+38;
             Rectangle retry = {centerX - btnWidth - btnGap * 0.5f, btnY, btnWidth, btnHeight};
             Rectangle backToMenu = {centerX + btnGap * 0.5f, btnY, btnWidth, btnHeight};
             bool hoverRetry = CheckCollisionPointRec(GetMousePosition(), retry);
             bool hoverMenu = CheckCollisionPointRec(GetMousePosition(), backToMenu);
-            if (!restartImmediately && (KeyPressed(KEY_ESCAPE) || PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT) ||
+            bool p2Back=coop.active && InputDeviceButton(coop.devices[1],GAMEPAD_BUTTON_RIGHT_FACE_RIGHT,false);
+            bool p2Retry=coop.active && InputDeviceButton(coop.devices[1],GAMEPAD_BUTTON_RIGHT_FACE_DOWN,false);
+            if (!restartImmediately && (KeyPressed(KEY_ESCAPE) || PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT) || p2Back ||
                 (hoverMenu && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)))) {
+                ResetMainMenu(&menu);
                 screen = 0;
+                // Finish the frame before UpdateMenu can see the same click or Escape.
+                BeginGameFrame();
+                ClearBackground(BLACK);
+                DrawMenu(&menu);
+                EndGameFrame();
                 continue;
             }
             if (restartImmediately || KeyPressed(KEY_ENTER) || KeyPressed(KEY_R) ||
-                PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_DOWN) ||
+                PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_DOWN) || p2Retry ||
                 (hoverRetry && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))) {
                 devTools.map=CLEARING_MAP;
                 devTools.wave=1;
                 choosingWeaponAfterDeath=true;
+                if (coop.active) weaponSelect.coopPlayer = 1;
                 weaponSelect.selected=0;
                 openingSeen=true;
                 screen=1;
@@ -854,12 +916,22 @@ int main(void) {
             }
             BeginGameFrame();
             ClearBackground((Color){16,10,22,255});
-            DrawGameTextIn("Game Over", (Rectangle){0.0f, centerY - 190.0f, sw, 96.0f},
-                           92.0f, (Color){220, 45, 55, 255}, GAME_TEXT_TITLE);
-            DrawGameTextIn("Fim da tentativa", (Rectangle){0.0f, centerY - 82.0f, sw, 52.0f},
-                           48.0f, (Color){255,119,103,255}, GAME_TEXT_TITLE);
-            DrawGameTextIn("Sua tentativa terminou.", (Rectangle){0.0f, centerY - 18.0f, sw, 32.0f},
-                           22.0f, RAYWHITE, GAME_TEXT_BODY);
+            if (coop.active) {
+                DrawRectangleGradientV(0,0,(int)sw,(int)sh,(Color){35,16,30,255},(Color){12,9,17,255});
+                DrawCoopHud(&hud,(HudPlayerState){playerHealth,playerMaxHealth,dodgeCooldown,dodgeRecovery},
+                            (HudPlayerState){coop.health,coop.maxHealth,coop.dodgeCooldown,dodgeRecovery},SpeedrunTime());
+            }
+            Rectangle title = {0,coop.active ? sh*.258f : centerY-190,sw,coop.active ? sh*.15f : 96};
+            DrawGameTextIn("Game Over",title,fminf(92,title.height*.96f),
+                           (Color){220,45,55,255},GAME_TEXT_TITLE);
+            const char *defeatTitle=!coop.active ? "Fim da tentativa" :
+                p2Fallen ? "P1 e P2 caíram" : "P1 caiu";
+            Rectangle subtitle={0,coop.active ? sh*.435f : centerY-82,sw,coop.active ? sh*.085f : 52};
+            DrawGameTextIn(defeatTitle,subtitle,fminf(48,subtitle.height*.93f),
+                           (Color){255,119,103,255},GAME_TEXT_TITLE);
+            DrawGameTextIn(coop.active ? "A tentativa da dupla terminou." : "Sua tentativa terminou.",
+                           (Rectangle){0,coop.active ? sh*.54f : centerY-18,sw,32},
+                           22,RAYWHITE,GAME_TEXT_BODY);
             DrawRectangleRec(retry,hoverRetry?MAROON:DARKGRAY);
             DrawRectangleLinesEx(retry,2,GOLD);
             DrawGameTextIn("Reiniciar", (Rectangle){retry.x + 12.0f, retry.y + 8.0f, retry.width - 24.0f, retry.height - 16.0f},
@@ -876,13 +948,29 @@ int main(void) {
         }
         /* Ao trocar de janela (Alt+Tab, Cmd+Tab etc.), a partida pausa sozinha. */
         bool lostFocus = screen == 2 && !IsWindowFocused();
+        bool p2Pausing = coop.active && InputDeviceButton(coop.devices[1],GAMEPAD_BUTTON_MIDDLE_RIGHT,false);
+        if (screen == 2 && coop.active &&
+            ((!p1Fallen && !InputDeviceAvailable(coop.devices[0])) ||
+             (!p2Fallen && !InputDeviceAvailable(coop.devices[1])))) {
+            if (KeyPressed(KEY_ESCAPE)) { screen = 0; continue; }
+            BeginGameFrame();
+            ClearBackground((Color){20,13,25,255});
+            DrawGameTextIn("Controle desconectado",(Rectangle){0,GetScreenHeight()*.38f,GetScreenWidth(),75},
+                           43,GOLD,GAME_TEXT_TITLE);
+            DrawGameTextIn("Reconecte o controle ou use Esc para sair",(Rectangle){0,GetScreenHeight()*.52f,GetScreenWidth(),54},
+                           21,RAYWHITE,GAME_TEXT_BODY);
+            EndGameFrame();
+            continue;
+        }
         if (screen == 3 || KeyPressed(KEY_ESCAPE) ||
-            PadPressed(GAMEPAD_BUTTON_MIDDLE_RIGHT) || lostFocus) {
+            PadPressed(GAMEPAD_BUTTON_MIDDLE_RIGHT) ||
+            p2Pausing || lostFocus) {
             if (screen == 3) {
                 PauseAction action = UpdatePauseMenu(&menu);
                 if (action == PAUSE_RESUME) screen = 2;
                 else if (action == PAUSE_MAIN_MENU) screen = 0;
             } else {
+                coopPauseOwner = p2Pausing || partnerLeads;
                 screen = 3;
                 menu.pause.page = PAUSE_OPTIONS;
                 menu.pause.selected = 0;
@@ -902,16 +990,26 @@ int main(void) {
             IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             Vector2 cursor=GetScreenToWorld2D(GetMousePosition(),FitClearing(&clearing));
             if (CheckCollisionPointCircle(cursor,enemies.list[0].position,31))
-                ReadVillageLetter(&encounter,&enemies,player);
+                ReadVillageLetter(&encounter,&enemies,*leaderPosition);
         }
         bool encounterChanged=!atmosphereDebug && entryFadeRemaining<=0 &&
-            UpdateEncounter(&encounter,&enemies,&clearing,player,&playerHealth);
+            UpdateEncounter(&encounter,&enemies,&clearing,*leaderPosition,leaderHealth);
+        // Exhausting the final seal attempts is a campaign defeat, independent of combat knockouts.
+        if (coop.active && encounter.phase==ENCOUNTER_DEFEAT && *leaderHealth<=0) {
+            playerHealth=coop.health=0;
+            continue;
+        }
+        if (coop.active && coop.maxHealth!=encounter.progress.maxHealth) {
+            if (coop.health>0 && !partnerLeads)
+                coop.health+=encounter.progress.maxHealth-coop.maxHealth;
+            coop.maxHealth=encounter.progress.maxHealth;
+        }
         if (encounterChanged) {
             ResetGun(&gun);
             ResetBible(&bible);
             katanaAttackRemaining=0;
             katanaAttackCooldown=0;
-            dodgeRemaining=0;
+            dodgeProtectionRemaining=dodgeRemaining=0;
         }
         if (encounter.phase==ENCOUNTER_IGRIS_CINEMATIC || encounter.phase==ENCOUNTER_IGRIS_AFTERMATH) {
             bool aftermath=encounter.phase==ENCOUNTER_IGRIS_AFTERMATH;
@@ -920,7 +1018,7 @@ int main(void) {
             ResetGun(&gun);
             ResetBible(&bible);
             ClearEnemyAttacks(&enemies);
-            katanaAttackRemaining=katanaAttackCooldown=dodgeRemaining=dodgeCooldown=0;
+            katanaAttackRemaining=katanaAttackCooldown=dodgeProtectionRemaining=dodgeRemaining=dodgeCooldown=0;
             katanaShockwaveCooldown=0;
             memset(katanaShockwaves,0,sizeof(katanaShockwaves));
             float music=menu.audio.volume[AUDIO_MUSIC]/100.0f;
@@ -929,7 +1027,7 @@ int main(void) {
                                   : InitIgrisCutscene(&guardianIntro,music,effects);
             if (loaded) screen=GUARDIAN_SCREEN;
             else if (aftermath) {
-                CompleteIgrisAftermath(&encounter,&enemies,&clearing,&player,playerHealth);
+                CompleteIgrisAftermath(&encounter,&enemies,&clearing,leaderPosition,*leaderHealth);
                 entryFadeRemaining=entryFadeDuration;
             }
             else CompleteIgrisIntro(&encounter,&enemies);
@@ -945,7 +1043,7 @@ int main(void) {
             if (InitAngelCutscene(&guardianIntro,menu.audio.volume[AUDIO_MUSIC]/100.0f,
                                   menu.audio.volume[AUDIO_EFFECTS]/100.0f))
                 screen=GUARDIAN_SCREEN;
-            else CompleteAngelCinematic(&encounter,playerHealth);
+            else CompleteAngelCinematic(&encounter,*leaderHealth);
             BeginGameFrame();
             ClearBackground(BLACK);
             if (screen==GUARDIAN_SCREEN) DrawGuardianCutscene(&guardianIntro);
@@ -957,7 +1055,7 @@ int main(void) {
                 guardianStory=VILLAGE_STORY_AFTERMATH;
                 ResetGun(&gun);
                 ResetBible(&bible);
-                katanaAttackRemaining=katanaAttackCooldown=dodgeRemaining=dodgeCooldown=0;
+                katanaAttackRemaining=katanaAttackCooldown=dodgeProtectionRemaining=dodgeRemaining=dodgeCooldown=0;
                 memset(katanaShockwaves,0,sizeof(katanaShockwaves));
                 if (InitVillageCutscene(&guardianIntro,menu.audio.volume[AUDIO_MUSIC]/100.0f,
                                          menu.audio.volume[AUDIO_EFFECTS]/100.0f))
@@ -976,7 +1074,7 @@ int main(void) {
             ResetGun(&gun);
             ResetBible(&bible);
             ClearEnemyAttacks(&enemies);
-            katanaAttackRemaining=katanaAttackCooldown=dodgeRemaining=dodgeCooldown=0;
+            katanaAttackRemaining=katanaAttackCooldown=dodgeProtectionRemaining=dodgeRemaining=dodgeCooldown=0;
             memset(katanaShockwaves,0,sizeof(katanaShockwaves));
             StopGameMusic(&menu.audio);
             if (InitGuardianAftermath(&guardianIntro,passage,menu.audio.volume[AUDIO_MUSIC]/100.0f,
@@ -989,10 +1087,10 @@ int main(void) {
                 continue;
             }
             TraceLog(LOG_WARNING,"Cutscene pos-Guardiao indisponivel. Aplicando o estado final.");
-            if (passage) CompleteGuardianPassage(&encounter,&enemies,&clearing,&player,playerHealth);
+            if (passage) CompleteGuardianPassage(&encounter,&enemies,&clearing,leaderPosition,*leaderHealth);
             else {
                 CompleteGuardianLiberation(&encounter);
-                FindFreeMapPosition(&clearing,clearing.pedestal,&player);
+                FindFreeMapPosition(&clearing,clearing.pedestal,leaderPosition);
             }
             entryFadeRemaining=entryFadeDuration;
             continue;
@@ -1006,7 +1104,7 @@ int main(void) {
             ResetGun(&gun);
             ResetBible(&bible);
             ClearEnemyAttacks(&enemies);
-            katanaAttackRemaining=katanaAttackCooldown=dodgeRemaining=dodgeCooldown=0;
+            katanaAttackRemaining=katanaAttackCooldown=dodgeProtectionRemaining=dodgeRemaining=dodgeCooldown=0;
             if ((clearing.cemetery || clearing.boneland) && GameMusicPlaying(&menu.audio)) {
                 BeginGameFrame();
                 ClearBackground(BLACK);
@@ -1048,19 +1146,19 @@ int main(void) {
             clearing.exitLocked = encounter.progress.stage != CLEARING_COMPLETE_STAGE;
         bool altarOpen = ClearingAltarOpen(&encounter, &clearing);
         bool interactPressed = KeyPressed(KEY_E) || PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_LEFT);
-        encounter.progress.health=playerHealth;
-        if (!entering && playerHealth>0 && BeginGuardianPassage(&encounter,&clearing,player,interactPressed)) {
+        encounter.progress.health=*leaderHealth;
+        if (!entering && *leaderHealth>0 && BeginGuardianPassage(&encounter,&clearing,*leaderPosition,interactPressed)) {
             PlaySfx(SFX_DOOR);
             continue;
         }
-        bool toBoneland = CanEnterBoneland(&encounter,&clearing,player);
-        bool toTemplarField = CanEnterTemplarField(&encounter, &clearing, player);
-        bool toNecromancer = CanEnterNecromancer(&clearing,player);
-        if (!entering && playerHealth > 0 &&
-            (toNecromancer || toTemplarField || toBoneland || CanEnterVillage(&encounter, &clearing, player, interactPressed) ||
-             CanEnterChapel(&encounter, &clearing, player, interactPressed) ||
-             CanEnterBasement(&encounter, &clearing, player, interactPressed) ||
-             CanEnterInvertedChapel(&encounter, &clearing, player))) {
+        bool toBoneland = CanEnterBoneland(&encounter,&clearing,*leaderPosition);
+        bool toTemplarField = CanEnterTemplarField(&encounter, &clearing, *leaderPosition);
+        bool toNecromancer = CanEnterNecromancer(&clearing,*leaderPosition);
+        if (!entering && *leaderHealth > 0 &&
+            (toNecromancer || toTemplarField || toBoneland || CanEnterVillage(&encounter, &clearing, *leaderPosition, interactPressed) ||
+             CanEnterChapel(&encounter, &clearing, *leaderPosition, interactPressed) ||
+             CanEnterBasement(&encounter, &clearing, *leaderPosition, interactPressed) ||
+             CanEnterInvertedChapel(&encounter, &clearing, *leaderPosition))) {
             bool toInverted = clearing.basement;
             bool toBasement = clearing.chapel;
             bool toChapel = clearing.village;
@@ -1072,21 +1170,21 @@ int main(void) {
                 PlaySfx(SFX_DOOR);
                 UnloadClearing(&clearing);
                 clearing = next;
-                player = clearing.spawn;
+                *leaderPosition = clearing.spawn;
                 RunProgress nextProgress=encounter.progress;
                 nextProgress.map = nextMap;
                 nextProgress.stage = (toNecromancer || toInverted || toBasement || toChapel || toVillage) ? CLEARING_BOSS_STAGE : 1;
                 if (toInverted || toBasement || toChapel || toVillage) nextProgress.guardianIntroSeen = true;
                 if (toBoneland) nextProgress.guardianIntroSeen = false;
                 nextProgress.bossPower=1;
-                nextProgress.health=playerHealth;
+                nextProgress.health=*leaderHealth;
                 bool practice=encounter.practice;
-                BeginEncounter(&encounter,&enemies,&clearing,nextProgress,player);
+                BeginEncounter(&encounter,&enemies,&clearing,nextProgress,*leaderPosition);
                 encounter.practice=practice;
                 if (!practice) SaveClearingCheckpoint(&nextProgress);
                 ResetGun(&gun);
                 ResetBible(&bible);
-                dodgeRemaining = katanaAttackRemaining = 0;
+                dodgeProtectionRemaining = dodgeRemaining = katanaAttackRemaining = 0;
                 katanaShockwaveCooldown = 0.0f;
                 memset(katanaShockwaves, 0, sizeof(katanaShockwaves));
                 entryFadeRemaining = entryFadeDuration;
@@ -1100,11 +1198,11 @@ int main(void) {
             }
         }
         enemies.playerHitFlashTime = fmaxf(0, enemies.playerHitFlashTime - fminf(GetFrameTime(), .05f));
-        if (!entering && KeyPressed(KEY_F4)) {
+        if (!entering && playerHealth>0 && KeyPressed(KEY_F4)) {
             ApplyPlayerHealthLoss(&enemies, &playerHealth, playerHealth>5 ? playerHealth-5 : 0, player);
             if (playerHealth==0) continue;
         }
-        if (!entering && KeyPressed(KEY_F5)) {
+        if (!entering && playerHealth>0 && KeyPressed(KEY_F5)) {
             playerHealth += 5;
             if (playerHealth > playerMaxHealth) playerHealth = playerMaxHealth;
         }
@@ -1147,10 +1245,11 @@ int main(void) {
                 }
             }
         }
-        bool grabbed = IgrisHoldingPlayer(&enemies);
+        bool grabbed = IgrisHoldingPlayer(&enemies) && (!coop.active || !coop.targetTwo);
+        bool desktopP1 = playerHealth>0 && (!coop.active || coopDevice == INPUT_DESKTOP);
         Vector2 padMove = {0}, padAim = {0};
         bool padAttack = false, padDash = false, gunTriggerHeld = false;
-        if (!entering && !grabbed) {
+        if (!entering && !grabbed && playerHealth>0) {
             padMove = PadMovement();
             if (!UsingArcade()) padAim = PadStick(GAMEPAD_AXIS_RIGHT_X, GAMEPAD_AXIS_RIGHT_Y);
             padAttack = PadPressed(GAMEPAD_BUTTON_RIGHT_TRIGGER_1) ||
@@ -1161,7 +1260,7 @@ int main(void) {
                       PadPressed(GAMEPAD_BUTTON_LEFT_TRIGGER_2) ||
                       PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
         }
-        bool mouseAttack = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+        bool mouseAttack = desktopP1 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
         bool attackPressed = mouseAttack || padAttack;
         gamepadAiming = !mouseAttack && (gamepadAiming || padAttack || gunTriggerHeld);
         if (Vector2LengthSqr(padAim) > 0.0f)
@@ -1171,10 +1270,10 @@ int main(void) {
         Vector2 combatAim = Vector2LengthSqr(gamepadAimDirection) > 0.0f
             ? gamepadAimDirection : FacingVector(facing);
 
-        bool dodgePressed = !entering && !grabbed && (KeyPressed(KEY_SPACE) ||
-                            IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) || padDash);
+        bool dodgePressed = !entering && !grabbed && ((desktopP1 && (KeyPressed(KEY_SPACE) ||
+                            IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))) || padDash);
         bool bibleActivationStarted = false;
-        if (currentWeapon == WEAPON_BIBLE) {
+        if (playerHealth>0 && currentWeapon == WEAPON_BIBLE) {
             float previousActivation = bible.activationRemaining;
             UpdateBible(&bible, entering ? 0.0f : deltaTime,
                         !entering && !grabbed && dodgeRemaining <= 0.0f && !dodgePressed &&
@@ -1185,9 +1284,9 @@ int main(void) {
         }
 
         Vector2 direction = {
-            entering || grabbed ? 0.0f : (float)(KeyDown(KEY_D) || KeyDown(KEY_RIGHT)) -
+            entering || grabbed || !desktopP1 ? 0.0f : (float)(KeyDown(KEY_D) || KeyDown(KEY_RIGHT)) -
                                          (float)(KeyDown(KEY_A) || KeyDown(KEY_LEFT)),
-            entering || grabbed ? 0.0f : (float)(KeyDown(KEY_S) || KeyDown(KEY_DOWN)) -
+            entering || grabbed || !desktopP1 ? 0.0f : (float)(KeyDown(KEY_S) || KeyDown(KEY_DOWN)) -
                                          (float)(KeyDown(KEY_W) || KeyDown(KEY_UP))
         };
         if (Vector2LengthSqr(direction) > 0.0f)
@@ -1236,67 +1335,40 @@ int main(void) {
             katanaAttackRemaining = 0.0f;
             if (Vector2LengthSqr(direction) > 0.0f) {
                 dodgeDirection = Vector2Normalize(direction);
-                dodgeFacing = fabsf(direction.x) >= fabsf(direction.y) &&
-                    direction.x != 0.0f
-                    ? (direction.x < 0.0f ? 2 : 3)
-                    : (direction.y < 0.0f ? 1 : 0);
+                dodgeFacing = PlayerInputFacing(direction,facing);
             } else {
                 dodgeFacing = facing;
                 dodgeDirection = FacingVector(facing);
             }
             facing = dodgeFacing;
             PlaySfx(SFX_DASH);
-            dodgeRemaining = dodgeDuration;
+            dodgeRemaining = PLAYER_DODGE_DURATION;
+            dodgeProtectionRemaining = PLAYER_DODGE_PROTECTION_AFTER;
             dodgeCooldown = dodgeRecovery;
-            walkTime = 0.0f;
+            walk.stride = 0.0f;
         }
 
         walking = false;
         Vector2 previous = player;
-        bool dodging = dodgeRemaining > 0.0f;
+        bool dodging = playerHealth>0 && dodgeRemaining>0;
         float dodgePose = 0;
+        float dodgeMovementTime = 0.0f;
         if (dodging) {
-            float activeTime = fminf(deltaTime, dodgeRemaining);
+            dodgeMovementTime = fminf(deltaTime, dodgeRemaining);
             MoveNecromancerPlayer(&enemies, &clearing, &player,
-                                  Vector2Scale(dodgeDirection, dodgeSpeed * activeTime));
-            dodgeRemaining -= activeTime;
-            float progress = 1.0f - dodgeRemaining / dodgeDuration;
-            int dodgeFrameCount = dodgeFacing < 2 ? 5 : 6;
-            dodgePose = Clamp(progress * dodgeFrameCount,0,dodgeFrameCount-1);
+                                  Vector2Scale(dodgeDirection, PLAYER_DODGE_SPEED * dodgeMovementTime));
+            dodgeRemaining -= dodgeMovementTime;
+            dodgePose = PlayerDodgePose(dodgeRemaining,PLAYER_DODGE_DURATION,dodgeFacing);
             if (Vector2DistanceSqr(previous, player) < 0.01f) dodgeRemaining = 0.0f;
         } else if (Vector2LengthSqr(direction) > 0.0f) {
             MoveNecromancerPlayer(&enemies, &clearing, &player,
                                   Vector2Scale(direction, playerSpeed * deltaTime));
         }
+        bool dodgeProtected = UpdatePlayerDodgeProtection(&dodgeProtectionRemaining,dodging,deltaTime,dodgeMovementTime);
         Vector2 traveled = Vector2Subtract(player, previous);
-        bool moving = Vector2LengthSqr(direction) > 0.0f;
-        walking = !dodging && moving && Vector2LengthSqr(traveled) > 0.0001f;
-        if (dodging) {
-            facing = dodgeFacing;
-        }
-        float targetLean = 0.0f;
-        if (walking) {
-            walkFacing = PlayerWalkFacing(traveled, walkFacing);
-            facing = walkFacing;
-            float distance = Vector2Length(traveled);
-            // Advance by distance so diagonal and cardinal strides cover the same ground.
-            walkTime = fmodf(walkTime + distance / PLAYER_BASE_SPEED, 4.0f);
-            Vector2 motion = Vector2Scale(traveled, 1.0f / distance);
-            targetLean = motion.x * (3.0f + 6.0f * fabsf(motion.y));
-        } else if (!dodging) {
-            if (direction.x != 0.0f && fabsf(direction.x) >= fabsf(direction.y)) {
-                facing = direction.x < 0.0f ? 2 : 3;
-            } else if (direction.y != 0.0f) {
-                facing = direction.y < 0.0f ? 1 : 0;
-            }
-        }
-        if (dodging || entering) {
-            walkFacing = facing;
-            walkLean = 0.0f;
-        } else {
-            walkLean = Lerp(walkLean, targetLean, 1.0f - expf(-16.0f * deltaTime));
-        }
-        if (currentWeapon == WEAPON_GUN) {
+        if (dodging) facing = dodgeFacing;
+        walking = UpdatePlayerWalk(&walk,&facing,direction,traveled,dodging || entering,deltaTime);
+        if (playerHealth>0 && currentWeapon == WEAPON_GUN) {
             Vector2 origin = {player.x, player.y - 35.0f};
             bool gunTrigger = !entering && !grabbed && !dodging && (attackPressed || gunTriggerHeld);
             Vector2 gunDirection = combatAim;
@@ -1331,7 +1403,7 @@ int main(void) {
         }
         if (!entering) {
             Vector2 playerCenter = {player.x, player.y-35.0f};
-            if (currentWeapon == WEAPON_BIBLE) {
+            if (playerHealth>0 && currentWeapon == WEAPON_BIBLE) {
                 for (int p = 0; p < ENEMY_PROJECTILE_COUNT; p++) {
                     if (enemies.projectiles[p].remaining > 0.0f &&
                         BibleBlocksCircle(&bible, player, enemies.projectiles[p].position, 6.0f)) {
@@ -1344,7 +1416,7 @@ int main(void) {
                 Enemy *enemy = &enemies.list[i];
                 enemy->damageFlashTime = fmaxf(0, enemy->damageFlashTime - deltaTime);
                 enemy->damageLabelTime = fmaxf(0, enemy->damageLabelTime - deltaTime);
-                if (!EnemyCanBeHit(enemy)) continue;
+                if (playerHealth<=0 || !EnemyCanBeHit(enemy)) continue;
                 int healthBefore = enemy->health;
                 Vector2 center = EnemyCenter(enemy);
                 if (currentWeapon == WEAPON_GUN) {
@@ -1408,104 +1480,69 @@ int main(void) {
                     enemies.villageBossDeathWeapon = currentWeapon;
                 }
             }
-            if (BeginIgrisAftermath(&encounter,&enemies,playerHealth)) continue;
+            if (coop.active) {
+                UpdateCoopPlayer(&coop,&clearing,&enemies,camera,deltaTime,playerSpeed,dodgeRecovery,
+                                 weaponLevel,EncounterWeaponDamage(&encounter,coop.weapons[1],weaponLevel));
+            }
+            if (BeginIgrisAftermath(&encounter,&enemies,*leaderHealth)) continue;
             int remainingVillagers=enemies.villageSpawnRemaining;
             bool villageHorde=clearing.village && encounter.villageHordeStarted;
             bool initialEmergence=villageHorde && enemies.list[0].state==ENEMY_SPAWNING &&
                 enemies.list[0].stateTime==0 && remainingVillagers==VILLAGE_HORDE_REINFORCEMENTS;
             enemies.practiceInvincible = encounter.practice && devTools.invincible;
-            UpdateEnemies(&enemies, &clearing, player, deltaTime,
-                          dodging || enemies.practiceInvincible,
-                          &playerHealth, playerMaxHealth);
-            if (playerHealth > 0) {
-                ApplyIgrisGrab(&enemies,&clearing,&player,deltaTime);
-                ApplyNecromancerPull(&enemies,&clearing,&player);
+            coop.targetTwo = coop.active && coop.health>0 && (playerHealth<=0 || CoopTargetsSecond(&coop,&enemies,player));
+            if (coop.targetTwo) {
+                float p1Cooldown = enemies.playerHitCooldown;
+                float p1Flash = enemies.playerHitFlashTime;
+                Vector2 p1Source = enemies.playerHitSource;
+                enemies.playerHitCooldown = coop.hitCooldown;
+                enemies.playerHitFlashTime = coop.hitFlash;
+                enemies.playerHitSource = coop.hitSource;
+                UpdateEnemies(&enemies,&clearing,coop.position,deltaTime,
+                              coop.dodgeProtected || enemies.practiceInvincible,&coop.health,coop.maxHealth);
+                coop.hitCooldown = enemies.playerHitCooldown;
+                coop.hitFlash = enemies.playerHitFlashTime;
+                coop.hitSource = enemies.playerHitSource;
+                enemies.playerHitCooldown = fmaxf(0,p1Cooldown-deltaTime);
+                enemies.playerHitFlashTime = p1Flash;
+                enemies.playerHitSource = p1Source;
+                if (coop.health > 0) ApplyIgrisGrab(&enemies,&clearing,&coop.position,deltaTime);
+            } else {
+                coop.hitCooldown = fmaxf(0,coop.hitCooldown-deltaTime);
+                UpdateEnemies(&enemies, &clearing, player, deltaTime,
+                              dodgeProtected || enemies.practiceInvincible,&playerHealth,playerMaxHealth);
+                if (playerHealth > 0) ApplyIgrisGrab(&enemies,&clearing,&player,deltaTime);
             }
+            if (playerHealth > 0) ApplyNecromancerPull(&enemies,&clearing,&player);
+            if (coop.active && coop.health > 0) ApplyNecromancerPull(&enemies,&clearing,&coop.position);
             if (villageHorde && (initialEmergence || enemies.villageSpawnRemaining<remainingVillagers))
                 PlayVillageEmergence(&menu.audio,initialEmergence);
         }
-        bool showMapGuide=playerHealth>0 && !entering &&
+        bool showMapGuide=*leaderHealth>0 && !entering &&
             UpdateEncounterGuide(&encounter,&clearing,&enemies,deltaTime);
-        int frame = walking ? 1 + (int) (walkTime * 7.0f) % 4 : 0;
-
-        bool attacking = false;
-        Texture2D bodyTexture = dodgeSprites;
-        Rectangle bodySource = {0};
-        Rectangle bodyDestination = {0};
-        Vector2 bodyOrigin = {0};
-        float bodyRotation = 0.0f;
-        if (dodging) {
-            bodySource = PlayerSpriteSource(dodgePose,facing,112,80);
-            bodyDestination = (Rectangle){player.x - 52.5f,player.y - 72.0f,105.0f,75.0f};
-        } else {
-            attacking = currentWeapon == WEAPON_KATANA && katanaAttackRemaining > 0.0f;
-            bool firing = currentWeapon == WEAPON_GUN && !walking && gun.poseRemaining > 0.0f;
-            bool invoking = currentWeapon == WEAPON_BIBLE && bible.activationRemaining > 0.0f;
-            float pose = walking ? 1+fmodf(walkTime*7,4) : 0;
-            float walkPose = fmodf(walkTime*10,8);
-            float idlePose = (float)fmod(GetTime()*6,4);
-            int bodyFacing = walking ? walkFacing : facing;
-            bodyTexture = protagonist;
-            if (attacking) {
-                bodyTexture = katanaSprites.attack[(katanaAttackId - 1) % 3];
-                float progress = 1.0f - katanaAttackRemaining / katanaAttackDuration;
-                pose = Clamp(progress * 6,0,5);
-                bodyFacing = katanaAttackFacing;
-            } else if (currentWeapon == WEAPON_KATANA) {
-                bodyTexture = walking ? katanaSprites.walk : katanaSprites.idle;
-                pose = walking ? walkPose : idlePose;
-            } else if (firing) {
-                bodyTexture = gun.body;
-                pose = Clamp((1-gun.poseRemaining/GUN_POSE_DURATION)*GUN_POSE_FRAMES,0,GUN_POSE_FRAMES-1);
-                bodyFacing = gunAttackFacing;
-            } else if (currentWeapon == WEAPON_GUN) {
-                bodyTexture = walking ? gun.walkBody : gun.idleBody;
-                pose = walking ? gunWalkPose : idlePose;
-                bodyFacing = gunAimFacing;
-            } else if (invoking) {
-                bodyTexture = bible.activation;
-                pose = Clamp((1-bible.activationRemaining/BIBLE_ACTIVATION_DURATION)*
-                             BIBLE_ACTIVATION_FRAMES,0,BIBLE_ACTIVATION_FRAMES-1);
-                bodyFacing = bibleAttackFacing;
-            } else if (currentWeapon == WEAPON_BIBLE) {
-                bodyTexture = walking ? bible.walk : bible.idle;
-                pose = walking ? walkPose : fmodf(bible.animationTime*6,8);
-            }
-            bodyDestination = (Rectangle){player.x - 30.0f, player.y - 72.0f, 60.0f, 75.0f};
-            bodySource = PlayerSpriteSource(pose,bodyFacing,64,80);
-            if (currentWeapon == WEAPON_KATANA) {
-                bodySource = PlayerSpriteSource(pose,bodyFacing,160,112);
-                bodyDestination = (Rectangle){player.x - 80.0f,
-                                               player.y - 108.0f, 160.0f, 112.0f};
-            } else if (invoking) {
-                bodySource = (Rectangle){(int)pose*128.0f,bodyFacing*112.0f,128,112};
-                // A margem extra da folha acomoda a auréola. O corpo usa a escala da marcha.
-                bodyDestination = (Rectangle){player.x - 60,player.y - 102,120,105};
-            } else if (currentWeapon == WEAPON_GUN) {
-                if (firing)
-                    bodySource = (Rectangle){(int)pose*64.0f,bodyFacing*80.0f,64,80};
-                // Só a folha da pose parada ordena os perfis como direita, esquerda.
-                if (!firing && !walking && bodyFacing >= 2)
-                    bodySource = PlayerSpriteSource(pose,5-bodyFacing,64,80);
-                bodyDestination = GunBodyDestination(&gun,bodySource,player,bodyFacing,walking,firing);
-            }
-            if (fabsf(walkLean) > .01f && !attacking && !firing && !invoking) {
-                bodyOrigin = Vector2Subtract(player, (Vector2){bodyDestination.x, bodyDestination.y});
-                bodyDestination.x = player.x;
-                bodyDestination.y = player.y;
-                bodyRotation = walkLean;
-            }
-        }
-
+        int frame = walking ? 1 + (int)(walk.stride*7)%4 : 0;
+        bool attacking = !dodging && currentWeapon == WEAPON_KATANA && katanaAttackRemaining > 0;
+        PlayerVisualState playerVisual = {
+            .feet=player,.weapon=currentWeapon,.facing=facing,.walkFacing=walk.facing,
+            .attackFacing=currentWeapon == WEAPON_KATANA ? katanaAttackFacing :
+                currentWeapon == WEAPON_GUN ? gunAttackFacing : bibleAttackFacing,
+            .gunAimFacing=gunAimFacing,.katanaAttackId=katanaAttackId,
+            .stride=walk.stride,.lean=walk.lean,.gunStride=gunWalkPose,
+            .idlePhase=coop.active ? (float)fmod(GetTime()/2,1) : (float)fmod(GetTime()*6,4),
+            .dashPose=dodgePose,.katanaRemaining=katanaAttackRemaining,.katanaDuration=katanaAttackDuration,
+            .walking=walking,.dodging=dodging,.gunFiring=(coop.active || !walking) && gun.poseRemaining > 0,
+            .sharedLocomotion=coop.active
+        };
+        PlayerPose body = SelectPlayerPose(&playerArt,&playerVisual,&gun,&bible);
         const bool playerSilhouette = MapHasPlayerSilhouette(&clearing);
-        float dodgeLift = dodging ? sinf(PI*Clamp(dodgeRemaining/dodgeDuration,0,1)) : 0;
+        float dodgeLift = dodging ? PlayerDodgeLift(dodgeRemaining,PLAYER_DODGE_DURATION) : 0;
         SceneLights scene = {0};
         const bool dynamicLighting = GetVideoSettings()->dynamicLighting;
         const bool remastered = MapHasAtmosphere(&clearing);
         SetAtmosphereLighting(dynamicLighting);
         if (dynamicLighting) {
             CollectAtmosphereSurfaces(&clearing, &scene);
-            if (playerSilhouette) {
+            if (playerSilhouette && playerHealth>0) {
                 Vector2 center = {player.x,player.y-35.0f};
                 if (currentWeapon == WEAPON_GUN) {
                     float flash = gun.flashRemaining / GUN_FLASH_DURATION;
@@ -1521,11 +1558,25 @@ int main(void) {
             }
             /* Leave room for the current attack, then keep the main lights of the map. */
             CollectMapLights(&clearing, altarOpen, (float)GetTime(), &scene);
+            if (coop.active && coop.health > 0) {
+                Vector2 center = {coop.position.x,coop.position.y-35};
+                if (coop.weapons[1] == WEAPON_GUN)
+                    AddSceneLight(&scene,coop.gun.flashPosition,195,.62f*coop.gun.flashRemaining/GUN_FLASH_DURATION,(Vector3){1,.78f,.43f});
+                if (coop.weapons[1] == WEAPON_BIBLE)
+                    AddSceneLight(&scene,center,190,.56f*sinf(PI*coop.bible.activationRemaining/BIBLE_ACTIVATION_DURATION),(Vector3){1,.91f,.59f});
+                if (coop.weapons[1] == WEAPON_KATANA && coop.swing <= .21f)
+                    AddSceneLight(&scene,Vector2Add(center,Vector2Scale(coop.swingAim,64)),166,.39f*coop.swing/.21f,(Vector3){.4f,.85f,1});
+            }
             if (remastered) scene.ambient = (Vector2){0};
             CollectEnemyLights(&enemies, &scene);
         }
-        if (dynamicLighting || remastered)
-            CollectActorShadows(&enemies, player, dodgeLift, !playerSilhouette, &scene);
+        const bool firstVisible = playerHealth>0;
+        const bool secondVisible = coop.active && coop.health>0;
+        if (dynamicLighting || remastered) {
+            if (secondVisible && !playerSilhouette)
+                AddPlayerShadowCaster(&scene,coop.position,CoopDodgeLift(&coop));
+            CollectActorShadows(&enemies,player,dodgeLift,firstVisible && !playerSilhouette,&scene);
+        }
         BeginWorldFrame();
             ClearBackground(BLACK);
             BeginMode2D(camera);
@@ -1576,22 +1627,15 @@ int main(void) {
                         DrawAtmosphereShadow(&clearing, caster->feet, caster->halfWidth);
                 }
                 if (playerSilhouette) {
-                    // Essas poses incluem rastros ou magia no próprio atlas.
-                    bool effectPose = dodging || attacking ||
-                        (currentWeapon == WEAPON_BIBLE && bible.activationRemaining > 0.0f);
-                    if (effectPose) {
-                        Rectangle source = PlayerSpriteSource(frame,facing,64,80);
-                        Rectangle destination = {player.x-30.0f,player.y-72.0f,60.0f,75.0f};
-                        DrawAtmospherePlayerShadow(&clearing,player,protagonist,source,destination,(Vector2){0},0,dodgeLift);
-                    } else {
-                        DrawAtmospherePlayerShadow(&clearing,player,bodyTexture,bodySource,bodyDestination,
-                                                 bodyOrigin,bodyRotation,dodgeLift);
-                    }
+                    if (firstVisible) DrawPlayerPoseShadow(&clearing,&playerArt,&playerVisual,body,dodgeLift);
+                    DrawCoopPlayer(&coop,&clearing,true,playerVisual.idlePhase);
                 }
                 CaptureWorldGround(&scene);
-                if (currentWeapon == WEAPON_BIBLE) DrawBiblePools(&bible);
+                if (firstVisible && currentWeapon == WEAPON_BIBLE) DrawBiblePools(&bible);
+                if (coop.active && coop.health > 0 && coop.weapons[1] == WEAPON_BIBLE)
+                    DrawBiblePools(&coop.bible);
                 BeginAtmosphereActors(&clearing);
-                DrawEnemies(&enemies, player, false);
+                DrawEnemies(&enemies,*leaderPosition, false);
                 EndAtmosphereActors();
                 if (encounter.phase==ENCOUNTER_VILLAGE_LETTER_READY) {
                     Vector2 letter=enemies.list[0].position;
@@ -1601,10 +1645,16 @@ int main(void) {
                     DrawLine((int)letter.x-9,(int)letter.y-5,(int)letter.x,(int)letter.y+1,BROWN);
                     DrawLine((int)letter.x+9,(int)letter.y-5,(int)letter.x,(int)letter.y+1,BROWN);
                 }
-                if (currentWeapon == WEAPON_BIBLE) DrawBible(&bible, player, false);
-                if (currentWeapon == WEAPON_BIBLE) DrawBibleActivation(&bible, player);
+                if (firstVisible && currentWeapon == WEAPON_BIBLE) {
+                    DrawBible(&bible,player,false);
+                    DrawBibleActivation(&bible,player);
+                }
+                if (secondVisible && (!firstVisible || coop.position.y <= player.y)) {
+                    DrawCoopPlayer(&coop,&clearing,false,playerVisual.idlePhase);
+                    if (firstVisible) DrawClearingForegroundBetween(&clearing,coop.position.y,player.y);
+                }
                 BeginAtmospherePlayer(&clearing);
-                if (attacking && katanaAttackRemaining <= katanaAttackDuration * .5f) {
+                if (firstVisible && attacking && katanaAttackRemaining <= katanaAttackDuration * .5f) {
                     Vector2 center = {player.x, player.y - 35};
                     float angle = atan2f(katanaAttackDirection.y, katanaAttackDirection.x) * RAD2DEG;
                     float halfArc = acosf(katanaArcDot) * RAD2DEG;
@@ -1614,7 +1664,7 @@ int main(void) {
                     DrawRing(center, katanaAttackRange - 2, katanaAttackRange,
                              angle - halfArc, angle + halfArc, 32, Fade(RAYWHITE, opacity * .75f));
                 }
-                DrawTexturePro(bodyTexture, bodySource, bodyDestination, bodyOrigin, bodyRotation, WHITE);
+                if (firstVisible) DrawTexturePro(body.texture,body.source,body.destination,body.origin,body.rotation,WHITE);
                 EndAtmosphereActors();
                 for (int s = 0; s < KATANA_MAX_SHOCKWAVES; s++) {
                     const KatanaShockwave *wave = &katanaShockwaves[s];
@@ -1626,13 +1676,17 @@ int main(void) {
                     DrawRing(wave->position, 26.0f, 34.0f, angle - 42.0f, angle + 42.0f, 20,
                              Fade((Color){255, 130, 130, 255}, 0.85f * alpha));
                 }
-                if (currentWeapon == WEAPON_BIBLE) DrawBible(&bible, player, true);
-                if (currentWeapon == WEAPON_GUN) DrawGun(&gun);
+                if (firstVisible && currentWeapon == WEAPON_BIBLE) DrawBible(&bible, player, true);
+                if (firstVisible && currentWeapon == WEAPON_GUN) DrawGun(&gun);
                 BeginAtmosphereActors(&clearing);
-                DrawEnemies(&enemies, player, true);
+                DrawEnemies(&enemies,*leaderPosition, true);
                 EndAtmosphereActors();
                 DrawEnemyProjectiles(&enemies);
-                DrawClearingForeground(&clearing, player);
+                if (secondVisible && firstVisible && coop.position.y > player.y) {
+                    DrawClearingForegroundBetween(&clearing,player.y,coop.position.y);
+                    DrawCoopPlayer(&coop,&clearing,false,playerVisual.idlePhase);
+                    DrawClearingForeground(&clearing,coop.position);
+                } else if (firstVisible || secondVisible) DrawClearingForeground(&clearing,firstVisible ? player : coop.position);
                 DrawAtmosphereAbove(&clearing);
                 DrawAtmosphereGuides(&clearing);
                 if (showCollisionGuide) {
@@ -1656,8 +1710,11 @@ int main(void) {
                                 enemy->damageLabelTime, enemy->damageFlashTime);
             }
 
-            DrawHud(&hud, playerHealth, playerMaxHealth,
-                    dodgeCooldown, dodgeRecovery, SpeedrunTime());
+            if (coop.active) {
+                DrawCoopHud(&hud,(HudPlayerState){playerHealth,playerMaxHealth,dodgeCooldown,dodgeRecovery},
+                            (HudPlayerState){coop.health,coop.maxHealth,coop.dodgeCooldown,dodgeRecovery},SpeedrunTime());
+                DrawDamageReceived(camera,coop.position,coop.hitSource,coop.hitFlash);
+            } else DrawHud(&hud,playerHealth,playerMaxHealth,dodgeCooldown,dodgeRecovery,SpeedrunTime());
             const char *attackLabel = currentWeapon == WEAPON_GUN ? "por bala" :
                 currentWeapon == WEAPON_BIBLE ? "por contato" : "por corte";
             const char *extraLabel = NULL;
@@ -1669,9 +1726,9 @@ int main(void) {
                 extraLabel = "por onda";
                 extraDamage = (int)ceilf(KATANA_SHOCKWAVE_DAMAGE * damageMultiplier);
             }
-            DrawCombatStats(WeaponName(currentWeapon), weaponLevel, attackLabel, weaponDamage,
+            if (!coop.active) DrawCombatStats(WeaponName(currentWeapon), weaponLevel, attackLabel, weaponDamage,
                             extraLabel, extraDamage, playerMaxHealth, playerSpeed, damageMultiplier);
-            if (showMapGuide) DrawMapGuideArrow(camera,player,encounter.guideTarget);
+            if (showMapGuide) DrawMapGuideArrow(camera,*leaderPosition,encounter.guideTarget);
             DrawDamageReceived(camera, player, enemies.playerHitSource, enemies.playerHitFlashTime);
             DrawEncounter(&encounter,&enemies);
             DrawAtmospherePanel(&clearing);
@@ -1690,6 +1747,7 @@ int main(void) {
         EndGameFrame();
     }
 
+    UnloadPartnerArt(&coop.art);
     UnloadOpeningCutscene(&opening);
     UnloadGuardianCutscene(&guardianIntro);
     UnloadEnemies(&enemies);

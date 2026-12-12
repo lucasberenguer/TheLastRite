@@ -57,6 +57,7 @@ void DrawClearing(const Clearing *clearing);
 void CollectMapLights(const Clearing *map, bool altarOpen, float time, SceneLights *scene);
 void DrawClearingAltarGlow(const Clearing *clearing, float time);
 void DrawClearingForeground(const Clearing *clearing, Vector2 player);
+void DrawClearingForegroundBetween(const Clearing *clearing, float backY, float frontY);
 void DrawClearingCollisionGuide(const Clearing *clearing);
 bool IsClearingBlocked(const Clearing *clearing, Vector2 point);
 bool IsMapActorBlocked(const Clearing *map, Vector2 point);

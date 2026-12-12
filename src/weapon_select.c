@@ -85,19 +85,20 @@ void UnloadWeaponSelect(WeaponSelect *s) {
 }
 
 int UpdateWeaponSelect(WeaponSelect *s) {
-    if (KeyPressed(KEY_ESCAPE) || PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) return -2;
-    if (KeyPressed(KEY_RIGHT) || KeyPressed(KEY_D) || PadNavigate(GAMEPAD_BUTTON_LEFT_FACE_RIGHT))
+    bool desktop = !s->coopPlayer || s->coopDesktop;
+    if ((desktop && KeyPressed(KEY_ESCAPE)) || PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) return -2;
+    if ((desktop && (KeyPressed(KEY_RIGHT) || KeyPressed(KEY_D))) || PadNavigate(GAMEPAD_BUTTON_LEFT_FACE_RIGHT))
         s->selected = (s->selected+1)%WEAPON_COUNT;
-    if (KeyPressed(KEY_LEFT) || KeyPressed(KEY_A) || PadNavigate(GAMEPAD_BUTTON_LEFT_FACE_LEFT))
+    if ((desktop && (KeyPressed(KEY_LEFT) || KeyPressed(KEY_A))) || PadNavigate(GAMEPAD_BUTTON_LEFT_FACE_LEFT))
         s->selected = (s->selected+WEAPON_COUNT-1)%WEAPON_COUNT;
     Vector2 mouse = GetMousePosition();
     Vector2 delta = GetMouseDelta();
-    if (!UsingGamepad() && (delta.x != 0 || delta.y != 0))
+    if (desktop && !UsingGamepad() && (delta.x != 0 || delta.y != 0))
         for (int i=0; i<WEAPON_COUNT; i++) if (CheckCollisionPointRec(mouse, CardBounds(i))) s->selected=i;
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+    if (desktop && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         for (int i=0; i<WEAPON_COUNT; i++) if (CheckCollisionPointRec(mouse, CardBounds(i))) return i;
     }
-    if (KeyPressed(KEY_ENTER) || KeyPressed(KEY_SPACE) || PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_DOWN))
+    if ((desktop && (KeyPressed(KEY_ENTER) || KeyPressed(KEY_SPACE))) || PadPressed(GAMEPAD_BUTTON_RIGHT_FACE_DOWN))
         return s->selected;
     return -1;
 }
@@ -138,7 +139,8 @@ void DrawWeaponSelect(const WeaponSelect *s) {
     DrawTexturePro(s->frame, (Rectangle){0,0,(float)s->frame.width,(float)s->frame.height},
                    screen, (Vector2){0},0,WHITE);
     Rectangle title = RelativeRect(screen, selectTitle);
-    DrawGameTextIn("Selecione sua Arma", title, title.height*.96f, parchment, GAME_TEXT_TITLE);
+    DrawGameTextIn(s->coopPlayer ? TextFormat("P%d — escolha sua arma", s->coopPlayer) :
+                   "Selecione sua Arma", title, title.height*.96f, parchment, GAME_TEXT_TITLE);
     for (int i=0; i<WEAPON_COUNT; i++) {
         Rectangle r = CardBounds(i);
         if (i==s->selected) {
